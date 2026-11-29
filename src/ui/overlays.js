@@ -1,3 +1,5 @@
+import { createCampaignMap } from './campaign-map.js'
+
 function assertCallback(callback, name) {
   if (typeof callback !== 'function') {
     throw new TypeError(`${name} must be a function`)
@@ -244,32 +246,24 @@ function appendLineSection(host, title, lines, { ordered = false, emptyText = nu
   host.append(section)
 }
 
-// One labelled choice with its explanation. Unavailable entries stay visible as text so
-// every option, and why it cannot be taken, is announced.
-function appendChoice(host, { title, detail, idPrefix, id, dataKey, onChoose, enabled, asButton = true }) {
+// One labelled choice button with its explanation. Unavailable choices stay visible but
+// disabled, so every option, and why it cannot be taken, is announced.
+function appendChoice(host, { title, detail, idPrefix, id, dataKey, onChoose, enabled }) {
   const item = document.createElement('div')
   item.className = 'campaign-offer'
   const detailText = document.createElement('p')
   detailText.className = 'campaign-offer__detail'
   detailText.id = `${idPrefix}-${id}-detail`
   detailText.textContent = detail
-  if (asButton) {
-    const button = createButton(
-      title,
-      () => onChoose(id),
-      'game-button campaign-overlay__target campaign-offer__button',
-    )
-    button.dataset[dataKey] = id
-    button.disabled = !enabled
-    button.setAttribute('aria-describedby', detailText.id)
-    item.append(button, detailText)
-  } else {
-    const label = document.createElement('p')
-    label.className = 'campaign-offer__title'
-    label.dataset[dataKey] = id
-    label.textContent = title
-    item.append(label, detailText)
-  }
+  const button = createButton(
+    title,
+    () => onChoose(id),
+    'game-button campaign-overlay__target campaign-offer__button',
+  )
+  button.dataset[dataKey] = id
+  button.disabled = !enabled
+  button.setAttribute('aria-describedby', detailText.id)
+  item.append(button, detailText)
   host.append(item)
 }
 
@@ -410,13 +404,15 @@ export function createCampaignOverlay({
     button.dataset.action = `campaign-${action}`
     actions.append(button)
   }
-  panel.append(heading, description, choiceHost, detailHost, status, actions)
+  const routeMap = createCampaignMap({ onChooseRoute })
+  panel.append(heading, description, choiceHost, routeMap.element, detailHost, status, actions)
   element.append(panel)
 
   function setMode(mode, snapshot, options) {
     for (const button of Object.values(buttons)) button.hidden = true
     clearChildren(choiceHost)
     clearChildren(detailHost)
+    if (mode !== 'route-map') routeMap.hide()
     const match = snapshot.match
     const view = options.view
     const boundarySaved = snapshot.saveStatus === 'saved'
@@ -503,20 +499,7 @@ export function createCampaignOverlay({
       description.textContent = boundarySaved
         ? view.description
         : 'Your route can be chosen once this map is saved.'
-      for (const node of view.nodes) {
-        appendChoice(choiceHost, {
-          title: node.title,
-          detail: node.detail,
-          idPrefix: 'campaign-route',
-          id: node.nodeId,
-          dataKey: 'routeNode',
-          onChoose: onChooseRoute,
-          enabled: !options.busy && boundarySaved,
-          asButton: node.available,
-        })
-      }
-      appendLineSection(detailHost, 'Expedition', view.summary)
-      appendLineSection(detailHost, 'Active modifiers', view.modifiers)
+      routeMap.update(view, { enabled: !options.busy && boundarySaved })
     } else if (mode === 'shop') {
       heading.textContent = view.title
       description.textContent = boundarySaved
@@ -615,10 +598,13 @@ export function createCampaignOverlay({
       busy = false,
       error = null,
     } = {}) {
+      element.dataset.campaignMode = mode ?? ''
       setMode(mode, snapshot, { targets, view, busy })
       status.textContent = error
         ?? (snapshot.saveStatus === 'saving' ? 'Saving campaign…' : saveStatusText(snapshot))
     },
-    teardown() {},
+    teardown() {
+      routeMap.teardown()
+    },
   }
 }

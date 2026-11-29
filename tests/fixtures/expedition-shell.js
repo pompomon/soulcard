@@ -39,6 +39,10 @@ class FakeElement {
     this.attributes[name] = value
   }
 
+  removeAttribute(name) {
+    delete this.attributes[name]
+  }
+
   addEventListener(type, listener) {
     const listeners = this.listeners.get(type) ?? new Set()
     listeners.add(listener)
@@ -85,6 +89,11 @@ export function choiceButtons(root, key) {
 
 export function choiceButton(root, key, id) {
   return choiceButtons(root, key).find((element) => element.dataset[key] === id)
+}
+
+// The route map draws every stop as a button; only available stops travel when chosen.
+export function openRouteNodes(root) {
+  return choiceButtons(root, 'routeNode').filter(({ dataset }) => dataset.state === 'available')
 }
 
 export function usable(root, element) {
@@ -257,7 +266,7 @@ function actionable({ app, root }) {
     case 'awaitingShop':
       return usable(root, byAction(root, 'campaign-leave'))
     case 'awaitingRoute':
-      return choiceButtons(root, 'routeNode').some((button) => usable(root, button))
+      return openRouteNodes(root).some((button) => usable(root, button))
     case 'awaitingReward':
       return choiceButtons(root, 'rewardOffer').some((button) => usable(root, button))
     case 'awaitingEvent':
@@ -363,7 +372,11 @@ async function act(harness, match, next, options) {
   const entry = next.journal.length > match.journal.length ? next.journal.at(-1) : null
   switch (match.machineState) {
     case 'awaitingRoute':
-      return commit(harness, choiceButton(root, 'routeNode', entry.nodeId), options)
+      return commit(
+        harness,
+        openRouteNodes(root).find(({ dataset }) => dataset.routeNode === entry.nodeId),
+        options,
+      )
     case 'awaitingRetry':
       return commit(harness, byAction(root, 'campaign-retry'), options)
     case 'awaitingReward':
@@ -435,7 +448,10 @@ export function assertRefused(harness, decide, pattern) {
 
 function installFakeDocument(t) {
   const previousDocument = globalThis.document
-  globalThis.document = { createElement: (tagName) => new FakeElement(tagName) }
+  globalThis.document = {
+    createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
+  }
   t.after(() => {
     globalThis.document = previousDocument
   })

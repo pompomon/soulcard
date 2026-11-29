@@ -60,6 +60,10 @@ class FakeElement {
     this.attributes[name] = value
   }
 
+  removeAttribute(name) {
+    delete this.attributes[name]
+  }
+
   addEventListener(type, listener) {
     const listeners = this.listeners.get(type) ?? new Set()
     listeners.add(listener)
@@ -98,6 +102,10 @@ class FakeElement {
 
 function descendants(element) {
   return [element, ...element.children.flatMap(descendants)]
+}
+
+function visibleDescendants(element) {
+  return element.hidden ? [] : [element, ...element.children.flatMap(visibleDescendants)]
 }
 
 function byAction(screen, action) {
@@ -161,12 +169,23 @@ function campaignOverlayParts(screen) {
     withData: (key) => descendants(overlay).filter(
       (element) => element.tagName === 'BUTTON' && element.dataset[key] !== undefined,
     ),
-    routeButtons: () => descendants(overlay).filter(
+    routeNodes: () => descendants(overlay).filter(
       (element) => element.tagName === 'BUTTON' && element.dataset.routeNode !== undefined,
     ),
-    routeEntries: () => descendants(overlay).filter(
-      (element) => element.dataset.routeNode !== undefined,
-    ),
+    // The stops a player can see on the map and travel to.
+    routeButtons: () => visibleDescendants(overlay).filter((element) => (
+      element.tagName === 'BUTTON'
+      && element.dataset.routeNode !== undefined
+      && element.dataset.state === 'available'
+    )),
+    routeStops: () => descendants(
+      descendants(overlay).find((element) => Object.hasOwn(element.dataset, 'campaignRouteStops')),
+    )
+      .filter((element) => ['H3', 'P'].includes(element.tagName))
+      .map((element) => element.textContent),
+    describedBy: (element) => descendants(overlay).find(
+      (candidate) => candidate.id === element.attributes['aria-describedby'],
+    )?.textContent,
     choiceDetails: () => descendants(overlay).filter(
       (element) => element.className === 'campaign-offer__detail',
     ).map((element) => element.textContent),
@@ -231,6 +250,7 @@ test('Game owns a semantic pause overlay with live save status and Resume', asyn
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -341,6 +361,7 @@ test('Game leaves pause disabled without a run controller and still tears down p
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -368,6 +389,7 @@ test('Game combines match pause with graphics recovery and keeps safe controls a
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -521,6 +543,7 @@ test('Save & Main Menu retries failed persistence without leaving pause', async 
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -597,6 +620,7 @@ test('Campaign Hold choices stay blocked until the decision boundary is saved', 
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -672,6 +696,7 @@ test('Campaign reward drafts unlock after their save and hold the next encounter
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -909,6 +934,7 @@ test('Targeted campaign rewards list eligible deck cards and return with Back', 
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -971,6 +997,7 @@ test('Informed Hold choices show both next cards and Run details stays read-only
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -1091,6 +1118,7 @@ function installFakeDocument(t) {
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -1217,7 +1245,7 @@ test('Route map views carry what the map draws for each boundary', () => {
   })
 })
 
-test('Campaign route maps list every node and hold a route choice until it saves', async (t) => {
+test('Campaign route maps draw every stop, read any stop, and travel with one tap', async (t) => {
   installFakeDocument(t)
   let mainMenuCalls = 0
   const { controller, screen, presented, writes, parts } = await restoredCampaignScreen(
@@ -1234,31 +1262,41 @@ test('Campaign route maps list every node and hold a route choice until it saves
   const inspect = byAction(screen, 'campaign-inspect')
   const close = byAction(screen, 'campaign-close')
   const mainMenu = byAction(screen, 'campaign-main')
+  const pressed = () => parts.routeNodes()
+    .filter((button) => button.attributes['aria-pressed'] === 'true')
+    .map((button) => button.dataset.routeNode)
 
   assert.equal(parts.overlay.hidden, false)
+  assert.equal(parts.overlay.dataset.campaignMode, 'route-map')
   assert.equal(parts.heading.textContent, 'Route map · Stage 2/7')
   assert.equal(
     parts.description.textContent,
-    'Choose your next stop. Paths you leave behind close for this run.',
+    'Choose an available stop to travel there. Choose any other stop to read about it.',
   )
+  const nodes = parts.routeNodes()
   assert.deepEqual(
-    parts.routeEntries().map((entry) => [entry.dataset.routeNode, entry.tagName, entry.textContent]),
+    nodes.map((button) => [
+      button.dataset.routeNode,
+      button.dataset.kind,
+      button.dataset.state,
+      button.attributes['aria-label'],
+    ]),
     [
-      ['gate', 'P', 'Stage 1 · Suit Opposition'],
-      ['market', 'BUTTON', 'Stage 2 · Wayside Market'],
-      ['shrine', 'BUTTON', 'Stage 2 · Crossroads Shrine'],
-      ['court', 'P', 'Stage 3 · Royal Court'],
-      ['high-court', 'P', 'Stage 3 · High Court'],
-      ['bazaar', 'P', 'Stage 4 · Ember Bazaar'],
-      ['vault', 'P', "Stage 4 · Oathkeeper's Vault"],
-      ['camp', 'P', 'Stage 4 · Roadside Camp'],
-      ['watch', 'P', 'Stage 5 · Watch of Tens'],
-      ['night-watch', 'P', 'Stage 5 · Night Watch'],
-      ['sanctum', 'P', 'Stage 6 · Last Light Sanctum'],
-      ['finale', 'P', 'Stage 7 · Ace Sovereign'],
+      ['gate', 'fight', 'completed', 'Suit Opposition (Stage 1 · Fight · Completed · You are here)'],
+      ['market', 'shop', 'available', 'Travel to Wayside Market (Stage 2 · Shop)'],
+      ['shrine', 'event', 'available', 'Travel to Crossroads Shrine (Stage 2 · Event)'],
+      ['court', 'fight', 'locked', 'Royal Court (Stage 3 · Fight · Locked)'],
+      ['high-court', 'fight', 'locked', 'High Court (Stage 3 · Elite fight · Locked)'],
+      ['bazaar', 'shop', 'locked', 'Ember Bazaar (Stage 4 · Shop · Locked)'],
+      ['vault', 'event', 'locked', "Oathkeeper's Vault (Stage 4 · Event · Locked)"],
+      ['camp', 'rest', 'locked', 'Roadside Camp (Stage 4 · Rest · Locked)'],
+      ['watch', 'fight', 'locked', 'Watch of Tens (Stage 5 · Fight · Locked)'],
+      ['night-watch', 'fight', 'locked', 'Night Watch (Stage 5 · Elite fight · Locked)'],
+      ['sanctum', 'rest', 'locked', 'Last Light Sanctum (Stage 6 · Rest · Locked)'],
+      ['finale', 'fight', 'locked', 'Ace Sovereign (Stage 7 · Boss fight · Locked)'],
     ],
   )
-  assert.deepEqual(parts.choiceDetails(), [
+  assert.deepEqual(nodes.map(parts.describedBy), [
     'Fight · Suit Legion archetype · 1 damage on a loss · 3-coin bounty · Completed. Rule: Race to 10.',
     'Shop · Available',
     'Event · Available',
@@ -1272,14 +1310,29 @@ test('Campaign route maps list every node and hold a route choice until it saves
     'Rest · Locked',
     'Boss fight · Sovereign archetype · 2 damage on a loss · Locked. Defeat to complete the expedition. Rule: Attrition.',
   ])
-  assert.ok(parts.routeButtons().every((button) => !button.disabled))
-  assert.deepEqual(parts.details().slice(0, 5), [
-    'Expedition',
-    'Health 3/5',
-    'Coins 3',
-    'Deck 26 cards',
-    'Hold is empty',
+  assert.deepEqual(
+    nodes
+      .filter((button) => button.attributes['aria-current'] !== undefined)
+      .map((button) => [button.dataset.routeNode, button.attributes['aria-current']]),
+    [['gate', 'location']],
+  )
+  assert.deepEqual(
+    nodes.map((button) => button.attributes['aria-pressed']),
+    ['false', undefined, undefined, ...Array(9).fill('false')],
+  )
+  assert.ok(nodes.every((button) => !button.disabled))
+  assert.deepEqual(
+    parts.routeButtons().map((button) => button.dataset.routeNode),
+    ['market', 'shrine'],
+  )
+  assert.deepEqual(parts.routeStops(), [
+    'Health 3/5 · Coins 3 · Deck 26 cards · Hold is empty',
+    'Stage 2 · Wayside Market',
+    'Shop · Available',
+    'Stage 2 · Crossroads Shrine',
+    'Event · Available',
   ])
+  assert.deepEqual(parts.details(), [])
   assert.equal(route.textContent, '2/7')
   assert.equal(byValue(screen, 'stage').textContent, '—')
   assert.equal(byValue(screen, 'player-draw-count').textContent, '—')
@@ -1291,8 +1344,27 @@ test('Campaign route maps list every node and hold a route choice until it saves
   assert.equal(mainMenu.disabled, false)
   assert.equal(presented.at(-1), controller.currentMatch)
 
+  // Any stop the player cannot travel to opens its details instead.
+  const court = nodes[3]
+  court.dispatch('click')
+  assert.deepEqual(pressed(), ['court'])
+  assert.deepEqual(parts.routeStops().slice(1, 3), [
+    'Stage 3 · Royal Court',
+    'Fight · Court archetype · 1 damage on a loss · 4-coin bounty · Locked. Rule: Double or nothing.',
+  ])
+  nodes[0].dispatch('click')
+  assert.deepEqual(pressed(), ['gate'])
+  assert.equal(parts.routeStops()[1], 'Stage 1 · Suit Opposition')
+  nodes[0].dispatch('click')
+  assert.deepEqual(pressed(), [])
+  assert.equal(parts.routeStops().length, 5)
+  assert.equal(controller.currentMatch.machineState, 'awaitingRoute')
+  assert.equal(writes.length, 0)
+
+  court.dispatch('click')
   inspect.dispatch('click')
   assert.equal(parts.heading.textContent, 'Run details')
+  assert.deepEqual(parts.routeButtons(), [])
   assert.equal(
     parts.description.textContent,
     'Health 3/5 · Stage 2/7 · Coins 3 · Deck 26 cards · Hold is empty',
@@ -1304,10 +1376,14 @@ test('Campaign route maps list every node and hold a route choice until it saves
   ])
   close.dispatch('click')
   assert.equal(parts.heading.textContent, 'Route map · Stage 2/7')
+  // Renders patch the same map, and an opened stop stays open until the route changes.
+  assert.ok(parts.routeNodes().every((button, index) => button === nodes[index]))
+  assert.deepEqual(pressed(), ['court'])
 
   const map = controller.currentMatch
   parts.routeButtons().find((button) => button.dataset.routeNode === 'shrine').dispatch('click')
   assert.equal(controller.currentMatch.machineState, 'awaitingEvent')
+  assert.equal(parts.overlay.dataset.campaignMode, 'decision-saving')
   assert.equal(parts.heading.textContent, 'Saving route choice')
   assert.equal(status.textContent, 'Saving your route choice before continuing…')
   assert.deepEqual(parts.routeButtons(), [])
@@ -1325,6 +1401,83 @@ test('Campaign route maps list every node and hold a route choice until it saves
 
   screen.teardown()
   await controller.destroy()
+})
+
+test('Route map stops stay readable while travel waits, and reset with each route choice', (t) => {
+  installFakeDocument(t)
+  const chosen = []
+  const overlay = createCampaignOverlay(Object.fromEntries([
+    'onChooseNormal', 'onChooseHold', 'onRetrySave', 'onCapture', 'onRetry', 'onChooseOffer',
+    'onChooseTarget', 'onBack', 'onClose', 'onChooseRoute', 'onBuyItem', 'onLeaveShop',
+    'onChooseEventOption', 'onChooseRestOption', 'onInspect', 'onMainMenu', 'onRestart',
+    'onCancel',
+  ].map((name) => [
+    name,
+    name === 'onChooseRoute' ? (nodeId) => chosen.push(nodeId) : () => {},
+  ])))
+  const map = descendants(overlay.element).find(
+    (element) => Object.hasOwn(element.dataset, 'campaignMap'),
+  )
+  const render = (match, { saveStatus = 'saved', busy = false } = {}) => overlay.update(
+    { match, saveStatus, saveReason: null },
+    { mode: 'route-map', view: routeMapView(match), busy },
+  )
+  const node = (nodeId) => descendants(map).find((element) => (
+    element.tagName === 'BUTTON' && element.dataset.routeNode === nodeId
+  ))
+  const disabled = () => descendants(map)
+    .filter((element) => element.tagName === 'BUTTON' && element.disabled)
+    .map((element) => element.dataset.routeNode)
+
+  // Classic and other Campaign screens never build the map.
+  assert.equal(map.hidden, true)
+  assert.deepEqual(map.children, [])
+
+  const route = restoredFixture('campaign-save-route-v9.json')
+  render(route, { saveStatus: 'failed' })
+  assert.equal(map.hidden, false)
+  assert.deepEqual(disabled(), ['market', 'shrine'])
+  node('market').dispatch('click')
+  node('court').dispatch('click')
+  assert.equal(node('court').attributes['aria-pressed'], 'true')
+  render(route, { saveStatus: 'saving', busy: true })
+  assert.deepEqual(disabled(), ['market', 'shrine'])
+  node('shrine').dispatch('click')
+  assert.deepEqual(chosen, [])
+
+  render(route)
+  assert.deepEqual(disabled(), [])
+  assert.equal(node('court').attributes['aria-pressed'], 'true')
+  node('shrine').dispatch('click')
+  assert.deepEqual(chosen, ['shrine'])
+
+  overlay.update(
+    { match: route, saveStatus: 'saving', saveReason: null },
+    { mode: 'decision-saving', view: { failed: false, noun: 'route choice' }, busy: true },
+  )
+  assert.equal(map.hidden, true)
+  node('shrine').dispatch('click')
+  assert.deepEqual(chosen, ['shrine'])
+
+  render(passThrough(route, 'shrine'))
+  assert.equal(map.hidden, false)
+  assert.deepEqual(
+    ['shrine', 'court', 'high-court', 'market'].map((nodeId) => [
+      nodeId,
+      node(nodeId).dataset.state,
+      node(nodeId).attributes['aria-current'],
+      node(nodeId).attributes['aria-pressed'],
+    ]),
+    [
+      ['shrine', 'completed', 'location', 'false'],
+      ['court', 'available', undefined, undefined],
+      ['high-court', 'available', undefined, undefined],
+      ['market', 'bypassed', undefined, 'false'],
+    ],
+  )
+  assert.equal(node('gate').attributes['aria-current'], undefined)
+
+  overlay.teardown()
 })
 
 test('Campaign shops price every item, explain blocked items, and buy with a deck target', async (t) => {
@@ -2424,6 +2577,7 @@ test('Pause restart remains open when replacement is declined', async (t) => {
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -2475,6 +2629,7 @@ test('Game renders a mount-local Auto-reveal checkbox beside Reveal / Continue',
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -2536,6 +2691,7 @@ test('Auto-reveal waits for presentation and disabling it stops the active chain
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -2618,6 +2774,7 @@ test('Auto-reveal stops when the committed clash save fails', async (t) => {
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -2678,6 +2835,7 @@ test('Auto-reveal continues after a reduced-motion presentation skip', async (t)
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -2730,6 +2888,7 @@ test('Auto-reveal stops when presentation settles during graphics recovery', asy
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -2790,6 +2949,7 @@ test('Auto-reveal stops after failed or cancelled presentation', async (t) => {
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -2840,6 +3000,7 @@ test('Pause disarms Auto-reveal, including after the run resumes', async (t) => 
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -2896,6 +3057,7 @@ test('update preparation disarms Auto-reveal through the mounted notice event', 
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3020,6 +3182,7 @@ test('Auto-reveal stops at a terminal match', async (t) => {
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3073,6 +3236,7 @@ test('Auto-reveal ignores stale and post-teardown presentation completions', asy
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3150,6 +3314,7 @@ test('Game resolves one pointer reveal, locks input through save and presentatio
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3258,6 +3423,7 @@ test('Game routes active-deck drops and button activation through one Reveal bus
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3338,6 +3504,7 @@ test('Game gates committed presentation on save completion and publishes live pr
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3462,6 +3629,7 @@ test('Game queues a restored paused event and tears down player before battlefie
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3524,6 +3692,7 @@ test('Game presents a committed event after a failed save without blocking play'
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3594,6 +3763,7 @@ test('Game exposes terminal outcome details and disables primary actions', (t) =
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3640,6 +3810,7 @@ test('End overlay settles terminal presentation after graphics recovery fails', 
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3728,6 +3899,7 @@ test('restored terminal wins and draws reopen their completed summaries', async 
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3794,6 +3966,7 @@ test('Game queues every committed event after its save attempt settles', async (
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -3849,6 +4022,7 @@ test('Game ignores save completions from a replaced run', async (t) => {
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument

@@ -19,6 +19,7 @@ import {
   click,
   commit,
   driveExpedition,
+  openRouteNodes,
   overlayDescription,
   overlayDetails,
   overlayOpen,
@@ -34,7 +35,7 @@ const PLUNDER = 'Plunder: Opponent trait. Clashes this opponent wins send your c
 const ELITE_REWARD = 'Elite reward: a high card or Greater Mend.'
 
 function routeChoices(root) {
-  return choiceButtons(root, 'routeNode').map(({ dataset }) => [
+  return openRouteNodes(root).map(({ dataset }) => [
     dataset.routeNode,
     choiceDetail(root, 'campaign-route', dataset.routeNode),
   ])

@@ -11,6 +11,7 @@ import {
   commit,
   descendants,
   driveExpedition,
+  openRouteNodes,
   overlayDescription,
   overlayTitle,
   reload,
@@ -26,7 +27,7 @@ test('a market expedition survives reloads, a lost purchase, and stale decisions
     hooks: {
       '0:awaitingRoute'({ root }) {
         assert.equal(overlayTitle(root), 'Route map · Stage 1/7')
-        assert.deepEqual(choiceButtons(root, 'routeNode').map(({ dataset }) => dataset.routeNode), ['gate'])
+        assert.deepEqual(openRouteNodes(root).map(({ dataset }) => dataset.routeNode), ['gate'])
       },
       '1:awaitingRetry'({ app, root }) {
         assert.equal(overlayTitle(root), 'Encounter lost')
@@ -119,7 +120,9 @@ test('a market expedition survives reloads, a lost purchase, and stale decisions
       '10:awaitingRoute'({ app, root }) {
         click(byAction(root, 'campaign-inspect'))
         assert.equal(overlayTitle(root), 'Run details')
-        const log = descendants(root).find((element) => element.tagName === 'OL')
+        const log = descendants(root).find((element) => (
+          element.tagName === 'OL' && element.className === 'campaign-overlay__lines'
+        ))
         assert.equal(log.children.length, app.runSnapshot.match.journal.length)
         assert.equal(log.children[0].textContent, 'Stage 1: entered Suit Opposition')
         assert.equal(log.children[1].textContent, 'Suit Opposition: retried the encounter')

@@ -40,6 +40,10 @@ class FakeElement {
     this.attributes[name] = value
   }
 
+  removeAttribute(name) {
+    delete this.attributes[name]
+  }
+
   addEventListener(type, listener) {
     const listeners = this.listeners.get(type) ?? new Set()
     listeners.add(listener)
@@ -153,6 +157,7 @@ test('bootstrap owns run restoration, lifecycle wiring, and repository teardown'
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -208,6 +213,7 @@ test('Start New creates, saves, and opens a playable baseline match', async (t) 
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -280,6 +286,7 @@ test('Campaign starts a separately authored campaign run from the main menu', as
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -336,11 +343,13 @@ test('Campaign starts a separately authored campaign run from the main menu', as
     (element) => element.tagName === 'BUTTON' && element.dataset.routeNode === nodeId,
   )
   await waitFor(() => routeNode('gate')?.disabled === false)
-  assert.equal(
-    descendants(root).filter((element) => (
-      element.tagName === 'BUTTON' && element.dataset.routeNode !== undefined
-    )).length,
-    1,
+  assert.deepEqual(
+    descendants(root)
+      .filter((element) => (
+        element.tagName === 'BUTTON' && element.dataset.state === 'available'
+      ))
+      .map((element) => element.dataset.routeNode),
+    ['gate'],
   )
   routeNode('gate').dispatch('click')
   await waitFor(() => (
@@ -371,6 +380,7 @@ test('Resume continues saved Campaign reward drafts and informed Hold choices', 
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -497,6 +507,7 @@ test('Start New applies the burn and deck preferences; Campaign ignores the deck
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -560,6 +571,7 @@ test('Restart picks up the deck preference while Resume keeps the saved deck', a
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -618,6 +630,7 @@ test('Resume retains the saved ruleset when the burn preference differs', async 
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -659,6 +672,7 @@ test('Start New requires confirmation before replacing a current run', async (t)
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -706,6 +720,7 @@ test('declining Start New while restoration is pending preserves the saved run',
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -762,6 +777,7 @@ test('bootstrap injects the input controller factory into Game', async (t) => {
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -802,6 +818,7 @@ test('bootstrap gives every Game battlefield the card-art registry and theme sou
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -854,6 +871,7 @@ test('bootstrap creates the card-art controller after settings and destroys it f
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -973,6 +991,7 @@ test('bootstrap enables Resume for restored and pre-populated runs', async (t) =
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -1040,6 +1059,7 @@ test('bootstrap does not refresh Resume after teardown', async (t) => {
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -1083,6 +1103,7 @@ test('Start New wins races with pending restore results', async (t) => {
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -1160,6 +1181,7 @@ test('Main exposes recovery and discards quarantined data without enabling Resum
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -1215,6 +1237,7 @@ test('Game restart confirms replacement and tears down presentation before insta
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument
@@ -1295,6 +1318,7 @@ test('bootstrap tears down every owner when Game presentation teardown fails', a
   const previousDocument = globalThis.document
   globalThis.document = {
     createElement: (tagName) => new FakeElement(tagName),
+    createElementNS: (_namespace, tagName) => new FakeElement(tagName),
   }
   t.after(() => {
     globalThis.document = previousDocument

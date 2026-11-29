@@ -16,6 +16,8 @@ test('MVP controls retain target sizes and visible focus treatment', async () =>
   assert.match(rule(css, '.settings-field select'), /min-height:\s*44px/)
   assert.match(rule(css, '.game-button'), /min-width:\s*44px/)
   assert.match(rule(css, '.game-button'), /min-height:\s*44px/)
+  assert.match(rule(css, '.campaign-map__node'), /min-width:\s*44px/)
+  assert.match(rule(css, '.campaign-map__node'), /min-height:\s*44px/)
   assert.match(rule(css, 'button:focus-visible'), /outline:\s*3px\s+solid/)
   assert.match(rule(css, 'select:focus-visible'), /outline:\s*3px\s+solid/)
 })

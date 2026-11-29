@@ -82,24 +82,75 @@ function visibleOverlayButtons() {
   return queryAll('#app [data-campaign-overlay] button').filter(isShown)
 }
 
+// Route map stops carry their accessible name in aria-label; other controls in their text.
+function buttonName(button) {
+  return button.getAttribute('aria-label') ?? button.textContent.trim()
+}
+
 function visibleOverlayButtonLabels() {
-  return visibleOverlayButtons().map((button) => button.textContent.trim())
+  return visibleOverlayButtons().map(buttonName)
 }
 
 let controlsChecked = 0
+let mapsChecked = 0
 
-// Every visible overlay control must stay inside the viewport with a 44px target.
+// Every visible overlay control keeps a 44px target and stays inside the viewport width.
+// Route map stops scroll inside the map instead; checkMap places them.
 function checkVisibleControls(context) {
   for (const button of visibleOverlayButtons()) {
-    const name = `${context}: ${button.textContent.trim()}`
+    const name = `${context}: ${buttonName(button)}`
     const rect = button.getBoundingClientRect()
     assert(
-      rect.left >= 0 && rect.right <= globalThis.innerWidth + 0.5,
+      button.dataset.routeNode !== undefined
+        || (rect.left >= 0 && rect.right <= globalThis.innerWidth + 0.5),
       `${name} must fit the viewport width`,
     )
     assert(rect.width >= 44 && rect.height >= 44, `${name} must keep a 44px target`)
     controlsChecked += 1
   }
+}
+
+// Every route stop is a button on the drawn map, named for its stage, kind and state and
+// described by its detail. Only available stops travel when chosen.
+function mapNodes() {
+  return queryAll('#app button[data-route-node]').map((button) => {
+    assertButton(button)
+    const detail = document.getElementById(button.getAttribute('aria-describedby') ?? '')
+    assert(detail !== null, `${button.dataset.routeNode} must reference its detail`)
+    return Object.freeze({
+      id: button.dataset.routeNode,
+      state: button.dataset.state,
+      available: button.dataset.state === 'available',
+      enabled: button.disabled === false,
+      label: button.getAttribute('aria-label'),
+      detail: detail.textContent.trim(),
+    })
+  })
+}
+
+// The map draws a decorative chart under its stops and scrolls its open stops into view.
+function checkMap(context) {
+  const map = query('#app [data-campaign-map]', `${context} map`)
+  assert(isShown(map), `${context} map must be shown`)
+  const chart = query('#app [data-campaign-map] svg.campaign-map__chart', `${context} chart`)
+  assert(chart.getAttribute('aria-hidden') === 'true', `${context} chart must be decorative`)
+  assert(
+    chart.querySelectorAll('.campaign-map__link').length > 0,
+    `${context} chart must draw the paths between stops`,
+  )
+  const frame = query('#app .campaign-map__viewport', `${context} map viewport`)
+    .getBoundingClientRect()
+  const open = queryAll('#app button[data-route-node][data-state="available"]')
+  assert(open.length > 0, `${context} must offer a stop`)
+  for (const button of open) {
+    const rect = button.getBoundingClientRect()
+    assert(
+      rect.left >= frame.left - 0.5 && rect.right <= frame.right + 0.5
+        && rect.top >= frame.top - 0.5 && rect.bottom <= frame.bottom + 0.5,
+      `${context}: ${buttonName(button)} must be scrolled into the map's view`,
+    )
+  }
+  mapsChecked += 1
 }
 
 function dialogSemantics() {
@@ -112,8 +163,8 @@ function dialogSemantics() {
   })
 }
 
-// Route nodes, shop items, and event options: available entries are buttons that
-// reference their detail; unavailable entries stay readable as text.
+// Shop items and event options: available entries are buttons that reference their
+// detail; unavailable entries stay readable as text.
 function choiceRows(selector, dataKey) {
   return queryAll(selector).map((element) => {
     const detail = element.parentElement.querySelector('.campaign-offer__detail')
@@ -137,7 +188,15 @@ function choiceRows(selector, dataKey) {
 }
 
 function availableNodeIds(rows) {
-  return rows.filter(({ button }) => button).map(({ id }) => id)
+  return rows.filter(({ available }) => available).map(({ id }) => id)
+}
+
+// The stops listed beside the map: an opened closed stop first, then every open stop.
+function routeEntries() {
+  return queryAll('#app [data-route-entry]').map((entry) => [
+    entry.dataset.routeEntry,
+    entry.querySelector('h3')?.textContent.trim() ?? null,
+  ])
 }
 
 function detailSectionLines(title) {
@@ -296,20 +355,18 @@ async function run() {
     exhausted: await loadFixture('campaign-save-shop-exhausted-v9.json'),
   }
 
-  // Route map: only available nodes are buttons, and closed nodes say why.
+  // Route map: every stop is drawn as a button, only available stops travel, and closed
+  // stops say why.
   let app = await mountApp(fixtures.route, 'route map')
   await waitForBoundary(app, 'Route map · Stage 2/7', 'restored route map')
   const dialog = dialogSemantics()
   assert(dialog.role === 'dialog' && dialog.modal === 'true', 'Route map must be a modal dialog')
   assert(dialog.label === 'Route map · Stage 2/7', 'Route map must be labelled by its heading')
-  const stage2Nodes = choiceRows('#app [data-route-node]', 'routeNode')
+  const stage2Nodes = mapNodes()
   const nodeStates = new Map(app.runSnapshot.match.route.nodes.map(({ id, state }) => [id, state]))
-  assert(stage2Nodes.length === nodeStates.size, 'Route map must list every node')
+  assert(stage2Nodes.length === nodeStates.size, 'Route map must draw every stop')
   for (const node of stage2Nodes) {
-    assert(
-      node.button === (nodeStates.get(node.id) === 'available'),
-      `${node.title} must be a button only while available`,
-    )
+    assert(node.state === nodeStates.get(node.id), `${node.label} must show its route state`)
   }
   assert(
     sameJson(availableNodeIds(stage2Nodes), ['market', 'shrine']),
@@ -317,18 +374,42 @@ async function run() {
   )
   // Elite and boss details add a sentence after the node state.
   assert(
-    stage2Nodes.filter(({ button }) => !button).every(({ detail }) => (
+    stage2Nodes.filter(({ available }) => !available).every(({ detail }) => (
       / · (Completed|Locked)(\.|$)/.test(detail)
     )),
-    'Closed nodes must state why they cannot be chosen',
+    'Closed stops must state why they cannot be chosen',
   )
   assert(metricText('campaign-route') === '2/7', 'Route metric must show stage 2')
   checkVisibleControls('Route map')
+  checkMap('Route map')
   const routeButtons = visibleOverlayButtonLabels()
   const market = query('#app button[data-route-node="market"]', 'Wayside Market route')
   await waitFor(() => market.disabled === false, 'enabled market route')
   const saveStatusWhenRouteEnabled = app.runSnapshot.saveStatus
   assert(saveStatusWhenRouteEnabled === 'saved', 'Routes must be chosen only from a saved map')
+
+  // Choosing a closed stop opens its details beside the map and never travels.
+  const court = query('#app button[data-route-node="court"]', 'Royal Court stop')
+  const savesBeforeReading = storage.saves.length
+  court.click()
+  const readStop = Object.freeze({
+    pressed: court.getAttribute('aria-pressed'),
+    entries: routeEntries(),
+    machineState: app.runSnapshot.match.machineState,
+  })
+  court.click()
+  assert(readStop.pressed === 'true', 'A chosen closed stop must show it is open')
+  assert(
+    sameJson(readStop.entries, [
+      ['court', 'Stage 3 · Royal Court'],
+      ['market', 'Stage 2 · Wayside Market'],
+      ['shrine', 'Stage 2 · Crossroads Shrine'],
+    ]),
+    'An opened stop must be described ahead of the open stops',
+  )
+  assert(readStop.machineState === 'awaitingRoute', 'Reading a stop must not travel')
+  assert(court.getAttribute('aria-pressed') === 'false', 'Choosing it again must close it')
+  assert(storage.saves.length === savesBeforeReading, 'Reading a stop must not save')
   market.click()
 
   // Shop: prices, blockers, and a target list that Back leaves unbought.
@@ -436,7 +517,7 @@ async function run() {
     'A failed exit save must offer only Retry save and Main Menu',
   )
   assert(leaveFailure.route === '2/7', 'The next stage must stay hidden until the exit saves')
-  assert(document.querySelector('#app [data-route-node]') === null, 'The map must stay hidden')
+  assert(queryAll('#app [data-route-node]').every((node) => !isShown(node)), 'The map must stay hidden')
   checkVisibleControls('Failed shop exit save')
   const retrySave = query('#app [data-action="campaign-save"]', 'Retry save action')
   assertButton(retrySave, 'Retry save')
@@ -446,11 +527,12 @@ async function run() {
   // Reload at the route boundary, then review the log in Run details.
   app = await remount(app, storage.record, 'saved route map')
   await waitForBoundary(app, 'Route map · Stage 3/7', 'resumed stage-3 route map')
-  const stage3Nodes = choiceRows('#app [data-route-node]', 'routeNode')
+  const stage3Nodes = mapNodes()
   assert(
     sameJson(availableNodeIds(stage3Nodes), ['court', 'high-court']),
     'The market must open both stage-3 fights',
   )
+  checkMap('Resumed route map')
   assert(metricText('campaign-route') === '3/7', 'Route metric must show stage 3')
   const inspect = query('#app [data-action="campaign-inspect"]', 'Run details action')
   assertButton(inspect, 'Run details')
@@ -530,7 +612,7 @@ async function run() {
   const exhaustedButtons = visibleOverlayButtonLabels()
   exhaustedLeave.click()
   await waitForBoundary(app, 'Route map · Stage 5/7', 'route map after the sold-out shop')
-  const finalNodes = availableNodeIds(choiceRows('#app [data-route-node]', 'routeNode'))
+  const finalNodes = availableNodeIds(mapNodes())
   assert(
     sameJson(finalNodes, ['watch', 'night-watch']),
     'Leaving the bazaar must open both stage-5 fights',
@@ -548,11 +630,11 @@ async function run() {
     canvasCount: document.querySelectorAll('#app canvas').length,
     dialog,
     controlsChecked,
+    mapsChecked,
     routeMap: {
-      nodes: stage2Nodes.map(({ id, button, detail }) => (
-        `${id}: ${button ? 'button' : 'text'} · ${detail}`
-      )),
+      nodes: stage2Nodes.map(({ label, detail }) => `${label} — ${detail}`),
       buttons: routeButtons,
+      readStop,
       saveStatusWhenEnabled: saveStatusWhenRouteEnabled,
     },
     shop: {

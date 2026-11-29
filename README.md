@@ -75,10 +75,10 @@ These pages aren't production entry points or service-worker assets.
 | Page under `/tests/browser/` | Reports |
 |---|---|
 | `milestone-19-profile.html` | Frame intervals, renderer and resource bounds, texture generation, art-pack sizes and timings, seeded matches, remounts, heap, and repeated WebGL context recovery |
-| `milestone-21-1-campaign.html` | Campaign entry, first route choice, semantic Hold choices, presentation states |
+| `milestone-21-1-campaign.html` | Campaign entry, the first route choice on the drawn map, semantic Hold choices, presentation states |
 | `milestone-21-2-rewards.html` | A saved reward draft, offers, the route map, informed Hold, Run details with the fight's rule |
-| `milestone-21-3-expedition.html` | Route locks, shop prices and purchases, node reloads, a failed save and its retry, an event with a target, a sold-out shop |
-| `milestone-21-4-campaign.html` | Elite choice and traits, each fight's rule on the map, Greater Mend, rest options, a failed rest save, the boss route, the victory summary |
+| `milestone-21-3-expedition.html` | Route locks on the drawn map, map targets and open stops in view, reading a locked stop, shop prices and purchases, node reloads, a failed save and its retry, an event with a target, a sold-out shop |
+| `milestone-21-4-campaign.html` | Elite choice and traits, each fight's rule on the map, map targets and open stops in view, Greater Mend, rest options, a failed rest save, the boss route, the victory summary |
 | `phone-hud-layout.html` | Footer bounds, wrapping, text sizes, targets and save warnings for phone (including the Fold4 cover screen), tablet, desktop and letterboxed layouts |
 | `card-art.html` | Downloading HD art with SHA-256 checks, offline relaunch, live switching, retry, the texture-cache bound |
 
