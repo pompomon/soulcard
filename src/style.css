@@ -762,7 +762,7 @@ button:disabled {
   top: calc(var(--map-pad-along) + (1 - var(--along)) * (100% - 2 * var(--map-pad-along)));
   left: 4px;
   translate: 0 -50%;
-  color: rgb(215 187 114 / 60%);
+  color: rgb(215 187 114 / 85%);
   font-family: Georgia, "Times New Roman", serif;
   font-size: 0.7rem;
   font-weight: 700;
@@ -802,7 +802,7 @@ button:disabled {
 
 .campaign-map__node[data-state="locked"] {
   border-style: dashed;
-  border-color: rgb(242 230 201 / 40%);
+  border-color: rgb(242 230 201 / 45%);
   background: #2e2659;
   color: rgb(242 230 201 / 60%);
 }
@@ -810,7 +810,7 @@ button:disabled {
 .campaign-map__node[data-state="bypassed"] {
   border-color: rgb(242 230 201 / 22%);
   background: #251e4a;
-  color: rgb(242 230 201 / 38%);
+  color: rgb(242 230 201 / 45%);
 }
 
 .campaign-map__node[aria-pressed="true"] {
