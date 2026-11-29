@@ -51,7 +51,9 @@ positioned over it. Rejected alternatives:
   the buttons would need a parallel accessible layer.
 - Canvas 2D. It needs DPR handling, hit testing and its own accessible layer.
 
-The change adds no dependency or raster asset, so the PWA shell doesn't change.
+The change adds no dependency, raster asset or runtime fetch, and the service worker's caching
+rules don't change. The rebuilt JS and CSS still change the precached shell and its revision, so
+validation includes an update from the previous build and an offline reload.
 
 ## Layout (`src/ui/campaign-map-layout.js`)
 
@@ -197,6 +199,9 @@ fixtures stay byte-identical. Saved route boundaries open on the new map.
   least 44×44 px, and the first open stop is inside the map viewport on entry.
 - **Text-only browser check** at 320×480 and 844×390, DPR 3: the battlefield canvas in `#app`,
   the map with 12 node buttons, one tap commits a route, and no console errors.
+- **Update and offline check:** serve the previous build's `dist` with a plain static server, then
+  this build's. The update notice offers the new shell and Update now reloads onto it. With the
+  server stopped, the reloaded app still opens the map, and one tap starts a fight.
 
 ## Docs
 
@@ -228,3 +233,5 @@ Three stacked pull requests, each keeping `npm test` green:
   on entry.
 - `npm test` and `npm run build` pass, and both simulation fixtures are byte-identical.
 - The text-only browser check passes with no console errors.
+- After an update from the previous build, the new shell works offline: the map opens and one tap
+  starts a fight.
