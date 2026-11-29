@@ -61,17 +61,20 @@ validation includes an update from the previous build and an offline reload.
 accepts: 1–16 nodes, any number per stage, and links that skip stages, so the 21.5 generated
 maps reuse it. It returns frozen data:
 
-- `stageCount`, `maxLanes`, and per node `{id, stage, lane, laneCount, along, across}`:
-  - `along` runs from 0 at the first stage to 1 at the last (0.5 with one stage).
+- `stageCount`, `maxLanes`, `stages` (`{stage, along}`), and per node
+  `{id, stage, lane, laneCount, along, across}`:
+  - `along` runs from 0 at the first stage to 1 at the last, in even steps over the stages that
+    hold nodes (0.5 with one stage). Gaps in stage numbers take no room, and each stage keeps
+    its own number for its label.
   - `across = (lane + 0.5 + (maxLanes - laneCount) / 2) / maxLanes`. Neighbouring lanes are
     always one lane width apart, and every stage is centred.
   - Lanes follow map order within a stage. Map order keys shop stock and encounter rules
     ([CAMPAIGN.md](../CAMPAIGN.md) §9), so the layout never reorders the map.
 - `links`: one `{from, to}` per `next` entry, in map order, with SVG path data for both
-  orientations in a 1000×1000 box. A link between neighbouring stages is a cubic S-curve
-  between node centres. A link that skips stages chains one curve per stage gap and passes each
-  skipped stage level, in the nearest gap between or beside its nodes, so it never crosses a
-  button it skips.
+  orientations in a 1000×1000 box. A link chains one cubic per stage gap between node centres,
+  and each cubic turns mid-gap, so a steep link clears the nodes beside its ends. A link that
+  skips stages passes each skipped stage level, in the nearest gap between or beside its nodes,
+  so it never crosses a button it skips.
 - `stars`: 30 decoration points from an FNV-1a hash of the map ID. The layout never uses
   `Math.random` or a campaign RNG stream.
 
@@ -180,8 +183,8 @@ fixtures stay byte-identical. Saved route boundaries open on the new map.
 
 - **Layout** (new `tests/unit/campaign-map-layout.test.js`): `expedition-v2` positions and its
   21 links in map order; deterministic, frozen output; a 1-node map, a 16-node map, a 5-lane
-  stage, and skipping links that clear the buttons they pass; path data and stars inside the
-  box.
+  stage, and gaps in stage numbers; links that clear the buttons beside their ends and those
+  they skip; path data and stars inside the box.
 - **View model** (`hud.test.js`): kinds, tiers, names, labels, `current`, `boundaryKey`, and link
   states at the start, mid-route and after a branch closes.
 - **HUD** (`hud.test.js`):
