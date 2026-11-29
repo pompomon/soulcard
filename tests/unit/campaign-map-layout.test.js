@@ -36,26 +36,26 @@ function curveEnds(path) {
   return cubics(path).map((cubic) => cubic[3])
 }
 
-// A map with `widths[index]` nodes in stage `index + 1`, where every node links to every node at
-// least two stages on.
-function skippingMap(widths) {
+// A map with `widths[index]` nodes in stage `index + 1`, where every node links to every later
+// node.
+function linkedMap(widths) {
   const nodes = widths.flatMap((width, index) => Array.from({ length: width }, (_, lane) => ({
     id: `${index + 1}.${lane}`,
     stage: index + 1,
   })))
   return {
-    id: `skips-${widths.join('-')}`,
+    id: `linked-${widths.join('-')}`,
     nodes: nodes.map((node) => ({
       ...node,
-      next: nodes.filter(({ stage }) => stage >= node.stage + 2).map(({ id }) => id),
+      next: nodes.filter(({ stage }) => stage > node.stage).map(({ id }) => id),
     })),
   }
 }
 
 // Every such map of `stageCount` stages with 1 to `maxWidth` nodes each.
-function* skippingMaps(stageCount, maxWidth) {
+function* linkedMaps(stageCount, maxWidth) {
   for (let code = 0; code < maxWidth ** stageCount; code += 1) {
-    yield skippingMap(Array.from({ length: stageCount }, (_, index) => (
+    yield linkedMap(Array.from({ length: stageCount }, (_, index) => (
       1 + (Math.floor(code / maxWidth ** index) % maxWidth)
     )))
   }
@@ -114,14 +114,14 @@ test('links follow map order as curves between node centres in both orientations
   assert.deepEqual(links[0], {
     from: 'gate',
     to: 'market',
-    landscape: 'M0 500 C83.3 500 83.3 333.3 166.7 333.3',
-    portrait: 'M500 1000 C500 916.7 333.3 916.7 333.3 833.3',
+    landscape: 'M0 500 C166.7 500 0 333.3 166.7 333.3',
+    portrait: 'M500 1000 C500 833.3 333.3 1000 333.3 833.3',
   })
   assert.deepEqual(links.at(-1), {
     from: 'sanctum',
     to: 'finale',
-    landscape: 'M833.3 500 C916.7 500 916.7 500 1000 500',
-    portrait: 'M500 166.7 C500 83.3 500 83.3 500 0',
+    landscape: 'M833.3 500 C1000 500 833.3 500 1000 500',
+    portrait: 'M500 166.7 C500 0 500 166.7 500 0',
   })
   for (const { landscape, portrait } of links) {
     for (const value of [...pathNumbers(landscape), ...pathNumbers(portrait)]) {
@@ -171,6 +171,30 @@ test('single-node and sixteen-stage maps fill the route', () => {
   })
 })
 
+test('only stages that hold nodes take room, and they keep their numbers', () => {
+  const stops = (stages) => ({
+    id: 'far-apart',
+    nodes: [
+      { id: 'start', stage: stages[0], next: ['upper', 'lower', 'end'] },
+      { id: 'upper', stage: stages[1], next: ['end'] },
+      { id: 'lower', stage: stages[1], next: ['end'] },
+      { id: 'end', stage: stages[2], next: [] },
+    ],
+  })
+  const gapped = layoutCampaignMap(stops([1, 40, 1000]))
+  const compact = layoutCampaignMap(stops([1, 2, 3]))
+  const withoutStageNumbers = ({ stages, nodes, ...layout }) => ({
+    ...layout,
+    stages: stages.map(({ along }) => along),
+    nodes: nodes.map(({ stage, ...node }) => node),
+  })
+
+  assert.equal(gapped.stageCount, 3)
+  assert.deepEqual(gapped.stages.map(({ stage }) => stage), [1, 40, 1000])
+  assert.deepEqual(gapped.nodes.map(({ stage }) => stage), [1, 40, 40, 1000])
+  assert.deepEqual(withoutStageNumbers(gapped), withoutStageNumbers(compact))
+})
+
 test('a five-lane stage spreads evenly around the centre line', () => {
   const lanes = ['north', 'north-east', 'east', 'south-east', 'south']
   const layout = layoutCampaignMap({
@@ -199,7 +223,7 @@ test('links that skip stages pass them level, between or beside their nodes', ()
       { id: 'last', stage: 3, next: [] },
     ],
   })
-  assert.equal(narrow.links[0].landscape, 'M0 500 C250 500 250 500 500 500')
+  assert.equal(narrow.links[0].landscape, 'M0 500 C500 500 0 500 500 500')
   // A single lane leaves half the box on each side, so the link passes at the start edge.
   assert.deepEqual(narrow.links[1], {
     from: 'first',
@@ -268,10 +292,18 @@ const STAGE_GAP_PX = 64
 const LANE_PX = 56
 const BUTTON_CLEARANCE_PX = 26
 
-test('skipping links stay inside the box and clear every node button they pass', () => {
+test('links stay inside the box and clear every node button beside their ends or skipped', () => {
   let passes = 0
-  // Of every map of up to 16 nodes, 1-7-1-7 has the link that passes closest to a node: 26.1 px.
-  for (const map of [...skippingMaps(3, 6), ...skippingMaps(4, 4), skippingMap([1, 7, 1, 7])]) {
+  // Of every map of up to 16 nodes, 1-7-1-7 has the link that passes closest to a node it skips
+  // (26.1 px), and 5-11 the link that passes closest to a node beside one of its ends (27.2 px).
+  // In 1-5-5-1, links between the middle stages run steeply past the nodes beside their ends.
+  for (const map of [
+    ...linkedMaps(3, 6),
+    ...linkedMaps(4, 4),
+    linkedMap([1, 7, 1, 7]),
+    linkedMap([5, 11]),
+    linkedMap([1, 5, 5, 1]),
+  ]) {
     const layout = layoutCampaignMap(map)
     const byId = new Map(layout.nodes.map((node) => [node.id, node]))
     const alongPx = ((layout.stageCount - 1) * STAGE_GAP_PX) / MAP_BOX_SIZE
@@ -283,7 +315,9 @@ test('skipping links stay inside the box and clear every node button they pass',
     }
     for (const link of layout.links) {
       const [from, to] = [byId.get(link.from), byId.get(link.to)]
-      const passed = layout.nodes.filter(({ stage }) => stage > from.stage && stage < to.stage)
+      const nearby = layout.nodes.filter(({ id, stage }) => (
+        stage >= from.stage && stage <= to.stage && id !== from.id && id !== to.id
+      ))
       for (const orientation of ['landscape', 'portrait']) {
         for (const value of pathNumbers(link[orientation])) {
           assert.ok(value >= 0 && value <= MAP_BOX_SIZE, `${map.id}: ${value} leaves the box`)
@@ -292,7 +326,7 @@ test('skipping links stay inside the box and clear every node button they pass',
         const samples = cubics(link[orientation]).flatMap((cubic) => (
           Array.from({ length: 33 }, (_, step) => route(cubicPoint(cubic, step / 32)))
         ))
-        for (const node of passed) {
+        for (const node of nearby) {
           const centre = [
             node.along * MAP_BOX_SIZE * alongPx,
             node.across * MAP_BOX_SIZE * acrossPx,
@@ -309,7 +343,7 @@ test('skipping links stay inside the box and clear every node button they pass',
       }
     }
   }
-  assert.ok(passes > 10000, `${passes} passes checked`)
+  assert.ok(passes > 200000, `${passes} passes checked`)
 })
 
 test('layouts refuse maps they cannot draw', () => {
