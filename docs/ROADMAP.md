@@ -15,12 +15,15 @@ Status, open work and delivery rules. Contracts live in [ARCHITECTURE.md](ARCHIT
 | 21.4 Encounter Archetypes and Elite Ladder | Done (#42; signed off in #49, keeping Plunder suspends Spoils of War) |
 | Faster matches: Classic short-deck setting | Done (#52) |
 | Faster matches: Campaign encounter rules | Done (#53, #54) |
-| 21.5 Seeded Procedural Campaign | Next |
+| Campaign map visualisation | Next ([plan](plans/campaign-map-visualisation.md)) |
+| 21.5 Seeded Procedural Campaign | After the map visualisation |
 | 21.6 First-class Keyboard Support | After 21.5 |
 
-Milestone 21 (post-MVP expansion) closes when 21.6 is signed off. Work outside the 21.x line is
-complete: uniform piles and phone footer, Tarot card art, and the faster-matches work, which came
-first so that 21.5 tunes generated content with the encounter rules in place.
+Milestone 21 (post-MVP expansion) closes when 21.6 is signed off. Outside the 21.x line, uniform
+piles and phone footer, Tarot card art and the faster-matches work are complete. The
+faster-matches work came first so that 21.5 tunes generated content with the encounter rules in
+place. The Campaign map visualisation comes before 21.5, so that generated maps and their browser
+checks target the drawn map from the start.
 
 ## Delivery rules
 
