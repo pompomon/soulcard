@@ -11,13 +11,54 @@ function pathNumbers(path) {
   return path.match(/-?\d+(?:\.\d+)?/g).map(Number)
 }
 
-// The point halfway along a cubic `M x y C x1 y1 x2 y2 x y` path.
-function curveMiddle(path) {
-  const [x0, y0, x1, y1, x2, y2, x3, y3] = pathNumbers(path)
-  return [
-    0.125 * x0 + 0.375 * x1 + 0.375 * x2 + 0.125 * x3,
-    0.125 * y0 + 0.375 * y1 + 0.375 * y2 + 0.125 * y3,
-  ]
+// The cubics of an `M x y C x1 y1 x2 y2 x y C …` path, each as its four points.
+function cubics(path) {
+  const [start, ...curves] = path.split(' C')
+  let from = pathNumbers(start)
+  return curves.map((curve) => {
+    const [x1, y1, x2, y2, x, y] = pathNumbers(curve)
+    const cubic = [from, [x1, y1], [x2, y2], [x, y]]
+    from = [x, y]
+    return cubic
+  })
+}
+
+function cubicPoint(cubic, t) {
+  const u = 1 - t
+  const weights = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
+  return [0, 1].map((axis) => (
+    cubic.reduce((sum, point, index) => sum + weights[index] * point[axis], 0)
+  ))
+}
+
+// Where a path meets each stage after its first, as box points.
+function curveEnds(path) {
+  return cubics(path).map((cubic) => cubic[3])
+}
+
+// A map with `widths[index]` nodes in stage `index + 1`, where every node links to every node at
+// least two stages on.
+function skippingMap(widths) {
+  const nodes = widths.flatMap((width, index) => Array.from({ length: width }, (_, lane) => ({
+    id: `${index + 1}.${lane}`,
+    stage: index + 1,
+  })))
+  return {
+    id: `skips-${widths.join('-')}`,
+    nodes: nodes.map((node) => ({
+      ...node,
+      next: nodes.filter(({ stage }) => stage >= node.stage + 2).map(({ id }) => id),
+    })),
+  }
+}
+
+// Every such map of `stageCount` stages with 1 to `maxWidth` nodes each.
+function* skippingMaps(stageCount, maxWidth) {
+  for (let code = 0; code < maxWidth ** stageCount; code += 1) {
+    yield skippingMap(Array.from({ length: stageCount }, (_, index) => (
+      1 + (Math.floor(code / maxWidth ** index) % maxWidth)
+    )))
+  }
 }
 
 function linearMap(id, count) {
@@ -149,7 +190,7 @@ test('a five-lane stage spreads evenly around the centre line', () => {
   near(layout.nodes[6].across, 0.5, 'end')
 })
 
-test('links that skip a stage bow toward the nearer edge and stay inside the box', () => {
+test('links that skip stages pass them level, between or beside their nodes', () => {
   const narrow = layoutCampaignMap({
     id: 'shortcut',
     nodes: [
@@ -159,16 +200,32 @@ test('links that skip a stage bow toward the nearer edge and stay inside the box
     ],
   })
   assert.equal(narrow.links[0].landscape, 'M0 500 C250 500 250 500 500 500')
-  // A single lane leaves half the box on each side, so the bow stops at the start edge.
+  // A single lane leaves half the box on each side, so the link passes at the start edge.
   assert.deepEqual(narrow.links[1], {
     from: 'first',
     to: 'last',
-    landscape: 'M0 500 C500 0 500 0 1000 500',
-    portrait: 'M500 1000 C0 500 0 500 500 0',
+    landscape: 'M0 500 C500 500 0 0 500 0 C1000 0 500 500 1000 500',
+    portrait: 'M500 1000 C500 500 0 1000 0 500 C0 0 500 500 500 0',
   })
-  assert.deepEqual(curveMiddle(narrow.links[1].landscape), [500, 125])
-  assert.deepEqual(curveMiddle(narrow.links[1].portrait), [125, 500])
 
+  // The straight line between the ends already runs between two lanes, half a lane from each.
+  const between = layoutCampaignMap({
+    id: 'between',
+    nodes: [
+      { id: 'start', stage: 1, next: ['upper', 'lower', 'end'] },
+      { id: 'upper', stage: 2, next: ['end'] },
+      { id: 'lower', stage: 2, next: ['end'] },
+      { id: 'end', stage: 3, next: [] },
+    ],
+  })
+  assert.deepEqual(between.nodes.slice(1, 3).map(({ across }) => across), [0.25, 0.75])
+  const shortcut = between.links.find(({ from, to }) => from === 'start' && to === 'end')
+  assert.deepEqual([shortcut.landscape, shortcut.portrait], [
+    'M0 500 C500 500 0 500 500 500 C1000 500 500 500 1000 500',
+    'M500 1000 C500 500 500 1000 500 500 C500 0 500 500 500 0',
+  ])
+
+  // Two full stages: a lane's own shortcut goes round its middle node, beside the nearer edge.
   const twoLanes = layoutCampaignMap({
     id: 'low-shortcut',
     nodes: [
@@ -182,36 +239,77 @@ test('links that skip a stage bow toward the nearer edge and stay inside the box
   })
   const skip = twoLanes.links.find(({ from, to }) => from === 'low' && to === 'low-end')
   assert.deepEqual([skip.landscape, skip.portrait], [
-    'M0 750 C500 1000 500 1000 1000 750',
-    'M750 1000 C1000 500 1000 500 750 0',
+    'M0 750 C500 750 0 1000 500 1000 C1000 1000 500 750 1000 750',
+    'M750 1000 C750 500 1000 1000 1000 500 C1000 0 750 500 750 0',
   ])
-  assert.deepEqual(curveMiddle(skip.landscape), [500, 937.5])
-  assert.deepEqual(curveMiddle(skip.portrait), [937.5, 500])
 
-  // With room to spare, the bow is 0.6 lane widths, between the lanes it passes.
-  const wide = layoutCampaignMap({
-    id: 'wide-shortcut',
+  // Across stages of two and three lanes, the link keeps to the centre line where it runs
+  // between nodes and steps into the nearest gap where it would meet one.
+  const mixed = layoutCampaignMap({
+    id: 'mixed-shortcut',
     nodes: [
-      { id: 'start', stage: 1, next: ['north', 'centre', 'south', 'end'] },
-      { id: 'north', stage: 2, next: ['end'] },
-      { id: 'centre', stage: 2, next: ['end'] },
-      { id: 'south', stage: 2, next: ['end'] },
-      { id: 'end', stage: 3, next: [] },
+      { id: 'start', stage: 1, next: ['north', 'south', 'end'] },
+      { id: 'north', stage: 2, next: ['upper', 'centre'] },
+      { id: 'south', stage: 2, next: ['centre', 'lower'] },
+      { id: 'upper', stage: 3, next: ['end'] },
+      { id: 'centre', stage: 3, next: ['end'] },
+      { id: 'lower', stage: 3, next: ['end'] },
+      { id: 'end', stage: 4, next: [] },
     ],
   })
-  const across = wide.links.find(({ from, to }) => from === 'start' && to === 'end')
-  const [wideX, wideY] = curveMiddle(across.landscape)
-  near(wideX, 500, 'the shortcut passes the middle stage halfway')
-  assert.ok(Math.abs(wideY - (500 - 0.6 * (MAP_BOX_SIZE / 3))) < 0.1, `${wideY} bows 0.6 lanes`)
+  const long = mixed.links.find(({ from, to }) => from === 'start' && to === 'end')
+  assert.deepEqual(curveEnds(long.landscape), [[333.3, 500], [666.7, 333.3], [1000, 500]])
+  assert.deepEqual(curveEnds(long.portrait), [[500, 666.7], [333.3, 333.3], [500, 0]])
+})
 
-  // Control points inside the box keep each whole curve inside it.
-  for (const { links } of [narrow, twoLanes, wide]) {
-    for (const { landscape, portrait } of links) {
-      for (const value of [...pathNumbers(landscape), ...pathNumbers(portrait)]) {
-        assert.ok(value >= 0 && value <= MAP_BOX_SIZE, `${value} stays inside the box`)
+// Clearance is measured at 64 px per stage gap and 56 px per lane, tighter than the route map
+// ever draws. There a 4 px link stroke would touch a 48 px node button 26 px from its centre.
+const STAGE_GAP_PX = 64
+const LANE_PX = 56
+const BUTTON_CLEARANCE_PX = 26
+
+test('skipping links stay inside the box and clear every node button they pass', () => {
+  let passes = 0
+  // Of every map of up to 16 nodes, 1-7-1-7 has the link that passes closest to a node: 26.1 px.
+  for (const map of [...skippingMaps(3, 6), ...skippingMaps(4, 4), skippingMap([1, 7, 1, 7])]) {
+    const layout = layoutCampaignMap(map)
+    const byId = new Map(layout.nodes.map((node) => [node.id, node]))
+    const alongPx = ((layout.stageCount - 1) * STAGE_GAP_PX) / MAP_BOX_SIZE
+    const acrossPx = (layout.maxLanes * LANE_PX) / MAP_BOX_SIZE
+    // Box points to px along and across the route.
+    const toRoute = {
+      landscape: ([x, y]) => [x * alongPx, y * acrossPx],
+      portrait: ([x, y]) => [(MAP_BOX_SIZE - y) * alongPx, x * acrossPx],
+    }
+    for (const link of layout.links) {
+      const [from, to] = [byId.get(link.from), byId.get(link.to)]
+      const passed = layout.nodes.filter(({ stage }) => stage > from.stage && stage < to.stage)
+      for (const orientation of ['landscape', 'portrait']) {
+        for (const value of pathNumbers(link[orientation])) {
+          assert.ok(value >= 0 && value <= MAP_BOX_SIZE, `${map.id}: ${value} leaves the box`)
+        }
+        const route = toRoute[orientation]
+        const samples = cubics(link[orientation]).flatMap((cubic) => (
+          Array.from({ length: 33 }, (_, step) => route(cubicPoint(cubic, step / 32)))
+        ))
+        for (const node of passed) {
+          const centre = [
+            node.along * MAP_BOX_SIZE * alongPx,
+            node.across * MAP_BOX_SIZE * acrossPx,
+          ]
+          const nearest = Math.min(...samples.map(([along, across]) => (
+            Math.hypot(along - centre[0], across - centre[1])
+          )))
+          assert.ok(
+            nearest >= BUTTON_CLEARANCE_PX,
+            `${map.id} ${orientation} ${link.from}→${link.to}: ${node.id} at ${nearest} px`,
+          )
+          passes += 1
+        }
       }
     }
   }
+  assert.ok(passes > 10000, `${passes} passes checked`)
 })
 
 test('layouts refuse maps they cannot draw', () => {

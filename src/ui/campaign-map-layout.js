@@ -6,8 +6,6 @@
 export const MAP_BOX_SIZE = 1000
 
 const STAR_COUNT = 30
-// A link that skips a stage bows up to this many lane widths outward at its middle.
-const SKIP_LINK_BOW = 0.6
 
 function deepFreeze(value) {
   if (value !== null && typeof value === 'object') {
@@ -28,30 +26,56 @@ function boxPoint([along, across], orientation) {
   return point.map((value) => roundCoordinate(value * MAP_BOX_SIZE))
 }
 
-function pathData(points, orientation) {
-  const [start, ...curve] = points.map((point) => boxPoint(point, orientation).join(' '))
-  return `M${start} C${curve.join(' ')}`
+// `M` to the first point, then one `C` for each following group of two control points and an end.
+function pathData([start, ...curves], orientation) {
+  const text = (point) => boxPoint(point, orientation).join(' ')
+  let data = `M${text(start)}`
+  for (let index = 0; index < curves.length; index += 3) {
+    data += ` C${curves.slice(index, index + 3).map(text).join(' ')}`
+  }
+  return data
 }
 
-// A cubic S-curve between node centres. Its control points keep each end's `across`, so the
-// curve leaves and meets every node along the route.
-function linkPaths(from, to, maxLanes) {
-  const halfSpan = (to.along - from.along) / 2
-  let bow = 0
-  if (to.stage - from.stage > 1) {
-    const towardStart = (from.across + to.across) / 2 <= 0.5
-    // A cubic whose control points are both offset by `d` peaks at 0.75d. The offset stops at
-    // the box edge, so every control point, and with them the whole curve, stays in the box.
-    const clearance = towardStart
-      ? Math.min(from.across, to.across)
-      : 1 - Math.max(from.across, to.across)
-    bow = (towardStart ? -1 : 1) * Math.min(SKIP_LINK_BOW / (0.75 * maxLanes), clearance)
+// Where a link that skips `stage` crosses it. The stage's gaps sit half a lane beside each of its
+// nodes, a whole lane apart. The link keeps to the straight line between its ends when that line
+// misses the stage's nodes by half a lane or more; otherwise it takes the nearest gap, and on a
+// tie the gap toward the edge nearer its ends. Gaps never leave the box.
+function passingAcross(from, to, stage, laneCount, maxLanes) {
+  const share = (stage - from.stage) / (to.stage - from.stage)
+  const straight = from.across + (to.across - from.across) * share
+  const firstGap = (maxLanes - laneCount) / 2
+  // Lanes past the first gap, rounded so that a line through a node's centre counts as a tie.
+  const offset = Math.round((straight * maxLanes - firstGap) * 1e6) / 1e6
+  if (offset <= 0 || offset >= laneCount) return straight
+  const gap = (from.across + to.across) / 2 <= 0.5
+    ? Math.ceil(offset - 0.5)
+    : Math.floor(offset + 0.5)
+  return (firstGap + gap) / maxLanes
+}
+
+// The control points and end of a cubic from `start` to `end`. The control points keep each
+// end's `across`, so the curve leaves and meets both points level, and sit `reach` of the way
+// across the gap between them.
+function curveTo([startAlong, startAcross], [endAlong, endAcross], reach) {
+  const span = (endAlong - startAlong) * reach
+  return [[startAlong + span, startAcross], [endAlong - span, endAcross], [endAlong, endAcross]]
+}
+
+// A link between neighbouring stages is an S-curve between node centres. A link that skips
+// stages passes each skipped stage level, at its passing point, with one curve per stage gap.
+// Those curves reach across their whole gap, so they turn mid-gap rather than cutting the corner
+// past a node they go around. Every point, and so every curve, stays inside the box.
+function linkPaths(from, to, { laneCounts, alongOf, maxLanes }) {
+  const route = [[from.along, from.across]]
+  for (let stage = from.stage + 1; stage < to.stage; stage += 1) {
+    const laneCount = laneCounts.get(stage) ?? 0
+    route.push([alongOf(stage), passingAcross(from, to, stage, laneCount, maxLanes)])
   }
+  route.push([to.along, to.across])
+  const reach = route.length > 2 ? 1 : 0.5
   const points = [
-    [from.along, from.across],
-    [from.along + halfSpan, from.across + bow],
-    [to.along - halfSpan, to.across + bow],
-    [to.along, to.across],
+    route[0],
+    ...route.slice(1).flatMap((point, index) => curveTo(route[index], point, reach)),
   ]
   return {
     from: from.id,
@@ -136,7 +160,7 @@ export function layoutCampaignMap(map) {
     })),
     nodes: placed,
     links: nodes.flatMap((node) => node.next.map((id) => (
-      linkPaths(byId.get(node.id), byId.get(id), maxLanes)
+      linkPaths(byId.get(node.id), byId.get(id), { laneCounts, alongOf, maxLanes })
     ))),
     stars: Array.from({ length: STAR_COUNT }, () => ({
       x: Math.round(random() * MAP_BOX_SIZE),
