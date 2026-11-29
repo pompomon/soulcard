@@ -94,6 +94,17 @@ function linkKey({ from, to }) {
   return `${from}>${to}`
 }
 
+// A built map bakes in its layout and each stop's ID, kind, tier and name, so it builds again
+// when any of them changes, even under the same map ID. Everything else patches in place.
+function buildKey({ mapId, layout, nodes }) {
+  return JSON.stringify([mapId, layout, nodes.map(({ nodeId, kind, tier, name }) => [
+    nodeId,
+    kind,
+    tier,
+    name,
+  ])])
+}
+
 function bounds(boxes) {
   const left = Math.min(...boxes.map((box) => box.left))
   const right = Math.max(...boxes.map((box) => box.right))
@@ -187,7 +198,7 @@ export function createCampaignMap({ onChooseRoute } = {}) {
     return { item, button, detail, overhangs: [name, here, badge] }
   }
 
-  function build(view) {
+  function build(view, key) {
     const { layout } = view
     const viewport = htmlElement('div', 'campaign-map__viewport')
     const plane = htmlElement('div', 'campaign-map__plane')
@@ -222,7 +233,7 @@ export function createCampaignMap({ onChooseRoute } = {}) {
     stops.dataset.campaignRouteStops = ''
     clearChildren(element)
     element.append(viewport, stops)
-    built = { mapId: view.mapId, viewport, nodes, links, stops }
+    built = { key, viewport, nodes, links, stops }
     inspectedNodeId = null
     stopsKey = null
     observe(viewport)
@@ -354,8 +365,9 @@ export function createCampaignMap({ onChooseRoute } = {}) {
       if (element.hidden) centrePending = true
       element.hidden = false
       enabled = nextEnabled
-      if (built === null || built.mapId !== view.mapId) {
-        build(view)
+      const key = buildKey(view)
+      if (built?.key !== key) {
+        build(view, key)
         centrePending = true
       }
       if (view.boundaryKey !== boundaryKey) {

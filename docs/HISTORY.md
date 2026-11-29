@@ -2,7 +2,7 @@
 
 Retired plans, condensed. The full texts stay in git, and each section links the plan's last
 version: commit `46a3577` up to Tarot card art, `84dde50` for the short-deck setting and the
-Campaign encounter rules, and `0f3a345` for the Campaign map visualisation. Binding contracts were
+Campaign encounter rules, and `7213a9c` for the Campaign map visualisation. Binding contracts were
 moved into [ARCHITECTURE.md](ARCHITECTURE.md) and [CAMPAIGN.md](CAMPAIGN.md), and open items into
 [ROADMAP.md](ROADMAP.md). Read an archived plan only when you need its rationale or measured
 evidence.
@@ -148,4 +148,4 @@ persistence, PWA, test pyramid) now live in ARCHITECTURE.md. Milestones and thei
 [short-deck-plan]: https://github.com/pompomon/soulcard/blob/84dde5006f13792824deeeab7a9c7fe476a62e90/docs/plans/short-deck-setting.md
 [encounter-rules-plan]: https://github.com/pompomon/soulcard/blob/84dde5006f13792824deeeab7a9c7fe476a62e90/docs/plans/campaign-encounter-rules.md
 [faster-matches]: https://github.com/pompomon/soulcard/blob/84dde5006f13792824deeeab7a9c7fe476a62e90/docs/plans/faster-matches.md
-[map-plan]: https://github.com/pompomon/soulcard/blob/0f3a345e4dafa882ae8b32092a859f45de1519bb/docs/plans/campaign-map-visualisation.md
+[map-plan]: https://github.com/pompomon/soulcard/blob/7213a9c8b67f648ec59dda0f3673a26626758b25/docs/plans/campaign-map-visualisation.md

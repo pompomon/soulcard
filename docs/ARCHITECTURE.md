@@ -389,11 +389,13 @@ AI (`src/domain/ai-controller.js` `createAiController`): `chooseEncounterAction(
   current node when both fit. Each stop counts with its visible name, badge and "You are here"
   token. A `ResizeObserver` re-centres when the viewport first gets a size or flips
   orientation; other resizes keep the player's scroll.
-- `createCampaignMap` builds the DOM once per map ID and patches it by node ID, so focus and
-  scroll survive save-status renders. The stops panel scrolls back to the top only when its
-  entries change. Outside route-map mode the map stays mounted but hidden: tests read open
-  stops from `[data-route-node][data-state="available"]`, and fake documents need
-  `createElementNS` and `removeAttribute`.
+- `createCampaignMap` builds the DOM once per map and patches it by node ID, so focus and
+  scroll survive save-status renders. It builds again only when the map ID, the layout or a
+  node's ID, kind, tier or name changes, so a map that keeps its ID never shows stale stops.
+  The stops panel scrolls back to the top only when its entries change. Outside route-map mode
+  the map stays mounted but hidden: tests read open stops from
+  `[data-route-node][data-state="available"]`, and fake documents need `createElementNS` and
+  `removeAttribute`.
 
 ## 7. PWA, offline and updates
 

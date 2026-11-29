@@ -1578,6 +1578,58 @@ test('Route map numerals keep each stage number, however far apart the stages ar
   map.teardown()
 })
 
+test('Route maps build again when a map keeps its ID but changes its stops', (t) => {
+  installFakeDocument(t)
+  const view = routeMapView(restoredFixture('campaign-save-route-v9.json'))
+  const map = createCampaignMap({ onChooseRoute: () => {} })
+  const named = (className) => descendants(map.element).filter((element) => (
+    (element.className || element.attributes.class) === className
+  ))
+  const button = (nodeId) => named('campaign-map__node')
+    .find(({ dataset }) => dataset.routeNode === nodeId)
+  map.update(view)
+  const gate = button('gate')
+
+  map.update({ ...view, layout: layoutCampaignMap(CAMPAIGN_MAP) })
+  assert.equal(button('gate'), gate, 'an equal layout keeps the built map')
+
+  map.update({
+    ...view,
+    nodes: view.nodes.map((node) => (node.nodeId === 'gate' ? { ...node, name: 'Iron Gate' } : node)),
+  })
+  assert.notEqual(button('gate'), gate)
+  assert.equal(
+    button('gate').children.find(({ className }) => className === 'campaign-map__name').textContent,
+    'Iron Gate',
+  )
+
+  const rename = (nodeId) => (nodeId === 'finale' ? 'last-stand' : nodeId)
+  const kept = (nodeId) => nodeId !== 'night-watch'
+  const layout = layoutCampaignMap({
+    ...CAMPAIGN_MAP,
+    nodes: CAMPAIGN_MAP.nodes.filter(({ id }) => kept(id)).map((node) => ({
+      ...node,
+      id: rename(node.id),
+      next: node.next.filter(kept).map(rename),
+    })),
+  })
+  const nodes = view.nodes.filter(({ nodeId }) => kept(nodeId))
+    .map((node) => ({ ...node, nodeId: rename(node.nodeId) }))
+  map.update({
+    ...view,
+    layout,
+    nodes,
+    links: layout.links.map(({ from, to }) => ({ from, to, state: 'ahead' })),
+  })
+  assert.deepEqual(
+    named('campaign-map__node').map(({ dataset }) => dataset.routeNode),
+    nodes.map(({ nodeId }) => nodeId),
+  )
+  assert.ok(nodes.some(({ nodeId }) => nodeId === 'last-stand'))
+  assert.equal(named('campaign-map__link').length, 2 * layout.links.length)
+  map.teardown()
+})
+
 test('Campaign shops price every item, explain blocked items, and buy with a deck target', async (t) => {
   installFakeDocument(t)
   const shop = restoredFixture('campaign-save-shop-v9.json')
