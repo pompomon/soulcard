@@ -149,7 +149,7 @@ test('a five-lane stage spreads evenly around the centre line', () => {
   near(layout.nodes[6].across, 0.5, 'end')
 })
 
-test('links that skip a stage bow toward the nearer edge, clear of the nodes between', () => {
+test('links that skip a stage bow toward the nearer edge and stay inside the box', () => {
   const narrow = layoutCampaignMap({
     id: 'shortcut',
     nodes: [
@@ -159,9 +159,15 @@ test('links that skip a stage bow toward the nearer edge, clear of the nodes bet
     ],
   })
   assert.equal(narrow.links[0].landscape, 'M0 500 C250 500 250 500 500 500')
-  const [x, y] = curveMiddle(narrow.links[1].landscape)
-  near(x, 500, 'the shortcut passes the middle stage halfway')
-  assert.ok(Math.abs(y - (500 - 0.6 * MAP_BOX_SIZE)) < 0.2, `${y} bows toward the start edge`)
+  // A single lane leaves half the box on each side, so the bow stops at the start edge.
+  assert.deepEqual(narrow.links[1], {
+    from: 'first',
+    to: 'last',
+    landscape: 'M0 500 C500 0 500 0 1000 500',
+    portrait: 'M500 1000 C0 500 0 500 500 0',
+  })
+  assert.deepEqual(curveMiddle(narrow.links[1].landscape), [500, 125])
+  assert.deepEqual(curveMiddle(narrow.links[1].portrait), [125, 500])
 
   const twoLanes = layoutCampaignMap({
     id: 'low-shortcut',
@@ -175,10 +181,37 @@ test('links that skip a stage bow toward the nearer edge, clear of the nodes bet
     ],
   })
   const skip = twoLanes.links.find(({ from, to }) => from === 'low' && to === 'low-end')
-  const [, lowY] = curveMiddle(skip.landscape)
-  assert.ok(Math.abs(lowY - (750 + 0.6 * (MAP_BOX_SIZE / 2))) < 0.2, `${lowY} bows away`)
-  const [portraitX] = curveMiddle(skip.portrait)
-  assert.ok(Math.abs(portraitX - lowY) < 0.2, 'Portrait bows the same way across the route')
+  assert.deepEqual([skip.landscape, skip.portrait], [
+    'M0 750 C500 1000 500 1000 1000 750',
+    'M750 1000 C1000 500 1000 500 750 0',
+  ])
+  assert.deepEqual(curveMiddle(skip.landscape), [500, 937.5])
+  assert.deepEqual(curveMiddle(skip.portrait), [937.5, 500])
+
+  // With room to spare, the bow is 0.6 lane widths, between the lanes it passes.
+  const wide = layoutCampaignMap({
+    id: 'wide-shortcut',
+    nodes: [
+      { id: 'start', stage: 1, next: ['north', 'centre', 'south', 'end'] },
+      { id: 'north', stage: 2, next: ['end'] },
+      { id: 'centre', stage: 2, next: ['end'] },
+      { id: 'south', stage: 2, next: ['end'] },
+      { id: 'end', stage: 3, next: [] },
+    ],
+  })
+  const across = wide.links.find(({ from, to }) => from === 'start' && to === 'end')
+  const [wideX, wideY] = curveMiddle(across.landscape)
+  near(wideX, 500, 'the shortcut passes the middle stage halfway')
+  assert.ok(Math.abs(wideY - (500 - 0.6 * (MAP_BOX_SIZE / 3))) < 0.1, `${wideY} bows 0.6 lanes`)
+
+  // Control points inside the box keep each whole curve inside it.
+  for (const { links } of [narrow, twoLanes, wide]) {
+    for (const { landscape, portrait } of links) {
+      for (const value of [...pathNumbers(landscape), ...pathNumbers(portrait)]) {
+        assert.ok(value >= 0 && value <= MAP_BOX_SIZE, `${value} stays inside the box`)
+      }
+    }
+  }
 })
 
 test('layouts refuse maps they cannot draw', () => {

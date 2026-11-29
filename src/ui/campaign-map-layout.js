@@ -6,7 +6,7 @@
 export const MAP_BOX_SIZE = 1000
 
 const STAR_COUNT = 30
-// A link that skips a stage bows this many lane widths outward at its middle.
+// A link that skips a stage bows up to this many lane widths outward at its middle.
 const SKIP_LINK_BOW = 0.6
 
 function deepFreeze(value) {
@@ -40,8 +40,12 @@ function linkPaths(from, to, maxLanes) {
   let bow = 0
   if (to.stage - from.stage > 1) {
     const towardStart = (from.across + to.across) / 2 <= 0.5
-    // A cubic whose control points are both offset by `d` peaks at 0.75d.
-    bow = ((towardStart ? -1 : 1) * SKIP_LINK_BOW) / (0.75 * maxLanes)
+    // A cubic whose control points are both offset by `d` peaks at 0.75d. The offset stops at
+    // the box edge, so every control point, and with them the whole curve, stays in the box.
+    const clearance = towardStart
+      ? Math.min(from.across, to.across)
+      : 1 - Math.max(from.across, to.across)
+    bow = (towardStart ? -1 : 1) * Math.min(SKIP_LINK_BOW / (0.75 * maxLanes), clearance)
   }
   const points = [
     [from.along, from.across],
