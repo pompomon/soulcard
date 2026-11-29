@@ -61,11 +61,14 @@ test('route map glyphs, locked borders and stage numerals keep their contrast', 
     const [glyph] = colours(declaration(node(state), 'color'))
     assert.ok(contrast(over(glyph, fill), fill) >= 3, `${state} glyph`)
   }
+  // A node's background runs under its border, so the locked border blends over the node's fill.
+  const [lockedFill] = colours(declaration(node('locked'), 'background'))
   const [border] = colours(declaration(node('locked'), 'border-color'))
   const [numeral] = colours(declaration(rule(css, '.campaign-map__stage'), 'color'))
-  // The map's darkest point and the brightest point of its glow.
-  for (const backdrop of [base, over(glow, base)]) {
-    assert.ok(contrast(over(border, backdrop), backdrop) >= 3, 'locked border')
+  const [band] = colours(declaration(rule(css, '.campaign-map__band'), 'fill'))
+  // The map's darkest point and the brightest point of its glow, each with and without a band.
+  for (const backdrop of [base, over(glow, base)].flatMap((map) => [map, over(band, map)])) {
+    assert.ok(contrast(over(border, lockedFill), backdrop) >= 3, 'locked border')
     assert.ok(contrast(over(numeral, backdrop), backdrop) >= 4.5, 'stage numeral')
   }
 })
