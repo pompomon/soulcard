@@ -137,8 +137,10 @@ Choose any other stop to read about it." The summary renders as one line: "Healt
 `createCampaignMap({onChooseRoute})`, in the new `src/ui/campaign-map.js`, returns
 `{element, update(view, {enabled})}`:
 
-- It builds the map once per map ID. Updates change attributes, classes and text in place,
-  keyed by node ID, so focus and scroll survive save-status renders.
+- It builds the map once per map, and again only when the map ID, the layout or a node's ID,
+  kind, tier or name changes, so a map that keeps its ID but changes never shows stale stops.
+  Other updates change attributes, classes and text in place, keyed by node ID, so focus and
+  scroll survive save-status renders.
 - The DOM is `div.campaign-map[data-campaign-map]` > a scroll viewport > the plane, which holds
   the SVG, the stage numerals and `ol.campaign-map__nodes`, with one `li` per node in map order.
   Each `li` holds `button.campaign-map__node[data-route-node][data-state][data-kind]`, named by
