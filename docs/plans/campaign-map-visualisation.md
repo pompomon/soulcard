@@ -68,8 +68,10 @@ maps reuse it. It returns frozen data:
   - Lanes follow map order within a stage. Map order keys shop stock and encounter rules
     ([CAMPAIGN.md](../CAMPAIGN.md) §9), so the layout never reorders the map.
 - `links`: one `{from, to}` per `next` entry, in map order, with SVG path data for both
-  orientations in a 1000×1000 box. Each is a cubic S-curve between node centres. A link that
-  skips a stage bows toward the nearer edge, away from the nodes in between.
+  orientations in a 1000×1000 box. A link between neighbouring stages is a cubic S-curve
+  between node centres. A link that skips stages chains one curve per stage gap and passes each
+  skipped stage level, in the nearest gap between or beside its nodes, so it never crosses a
+  button it skips.
 - `stars`: 30 decoration points from an FNV-1a hash of the map ID. The layout never uses
   `Math.random` or a campaign RNG stream.
 
@@ -178,8 +180,8 @@ fixtures stay byte-identical. Saved route boundaries open on the new map.
 
 - **Layout** (new `tests/unit/campaign-map-layout.test.js`): `expedition-v2` positions and its
   21 links in map order; deterministic, frozen output; a 1-node map, a 16-node map, a 5-lane
-  stage, and a skipping link that bows away from the node between; path data and stars inside
-  the box.
+  stage, and skipping links that clear the buttons they pass; path data and stars inside the
+  box.
 - **View model** (`hud.test.js`): kinds, tiers, names, labels, `current`, `boundaryKey`, and link
   states at the start, mid-route and after a branch closes.
 - **HUD** (`hud.test.js`):
