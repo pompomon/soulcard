@@ -14,6 +14,7 @@ import { createMatch, revealOrContinue } from '../../src/domain/match-machine.js
 import { BASELINE_RULESET } from '../../src/domain/ruleset.js'
 import { restoreRunSave } from '../../src/persistence/run-schema.js'
 import { blockerText, encounterRuleText, routeMapView } from '../../src/ui/campaign-view.js'
+import { createCampaignMap } from '../../src/ui/campaign-map.js'
 import { createGameScreen } from '../../src/ui/hud.js'
 import { createCampaignOverlay } from '../../src/ui/overlays.js'
 import { createUpdateNotice } from '../../src/ui/update-notice.js'
@@ -1437,11 +1438,19 @@ test('Route map stops stay readable while travel waits, and reset with each rout
   render(route, { saveStatus: 'failed' })
   assert.equal(map.hidden, false)
   assert.deepEqual(disabled(), ['market', 'shrine'])
+  // An opened stop heads the stops panel, so changed entries scroll the panel back to the top.
+  const stops = descendants(map).find(
+    (element) => Object.hasOwn(element.dataset, 'campaignRouteStops'),
+  )
+  stops.scrollTop = 60
   node('market').dispatch('click')
   node('court').dispatch('click')
   assert.equal(node('court').attributes['aria-pressed'], 'true')
+  assert.equal(stops.scrollTop, 0)
+  stops.scrollTop = 25
   render(route, { saveStatus: 'saving', busy: true })
   assert.deepEqual(disabled(), ['market', 'shrine'])
+  assert.equal(stops.scrollTop, 25)
   node('shrine').dispatch('click')
   assert.deepEqual(chosen, [])
 
@@ -1478,6 +1487,74 @@ test('Route map stops stay readable while travel waits, and reset with each rout
   assert.equal(node('gate').attributes['aria-current'], undefined)
 
   overlay.teardown()
+})
+
+test('Route map centring counts shown labels and keeps the open stops when both do not fit', (t) => {
+  // Plane boxes from a 320×480 phone: stage 2 hides its names, and the gate's
+  // "You are here" token hangs below it.
+  const planeBoxes = {
+    market: { item: [66, 432, 48, 48] },
+    shrine: { item: [146, 432, 48, 48] },
+    gate: { item: [106, 512, 48, 48], here: [92, 563, 76, 14] },
+  }
+  const frame = { width: 260, height: 142 }
+  const isViewport = (element) => element.className === 'campaign-map__viewport'
+  class PlacedElement extends FakeElement {
+    constructor(tagName) {
+      super(tagName)
+      this.parent = null
+      this.scrollLeft = 0
+      this.scrollTop = 0
+      this.clientLeft = 0
+      this.clientTop = 0
+    }
+
+    append(...children) {
+      super.append(...children)
+      for (const child of children) child.parent = this
+    }
+
+    get clientWidth() {
+      return isViewport(this) ? frame.width : 0
+    }
+
+    get clientHeight() {
+      return isViewport(this) ? frame.height : 0
+    }
+
+    getBoundingClientRect() {
+      if (isViewport(this)) return { left: 0, top: 0, right: frame.width, bottom: frame.height }
+      let viewport = this.parent
+      while (!isViewport(viewport)) viewport = viewport.parent
+      const button = this.className === 'campaign-map__item' ? this.children[0] : this.parent
+      const part = this.className.replace('campaign-map__', '')
+      const [x, y, width, height] = planeBoxes[button.dataset.routeNode]?.[part] ?? [0, 0, 0, 0]
+      const left = x - viewport.scrollLeft
+      const top = y - viewport.scrollTop
+      return { left, top, right: left + width, bottom: top + height, width, height }
+    }
+  }
+  const previousDocument = globalThis.document
+  globalThis.document = {
+    createElement: (tagName) => new PlacedElement(tagName),
+    createElementNS: (_namespace, tagName) => new PlacedElement(tagName),
+  }
+  t.after(() => {
+    globalThis.document = previousDocument
+  })
+
+  const map = createCampaignMap({ onChooseRoute: () => {} })
+  const view = routeMapView(restoredFixture('campaign-save-route-v9.json'))
+  map.update(view, { enabled: true })
+  const viewport = descendants(map.element).find(isViewport)
+  // The gate and its token need 145 px of 142, so the open stops take the centre.
+  assert.deepEqual([viewport.scrollLeft, viewport.scrollTop], [0, 385])
+
+  frame.height = 200
+  map.hide()
+  map.update(view, { enabled: true })
+  assert.deepEqual([viewport.scrollLeft, viewport.scrollTop], [0, 404.5])
+  map.teardown()
 })
 
 test('Campaign shops price every item, explain blocked items, and buy with a deck target', async (t) => {

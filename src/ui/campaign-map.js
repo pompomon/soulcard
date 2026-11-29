@@ -94,7 +94,7 @@ function bounds(boxes) {
   const right = Math.max(...boxes.map((box) => box.right))
   const top = Math.min(...boxes.map((box) => box.top))
   const bottom = Math.max(...boxes.map((box) => box.bottom))
-  return { left, top, width: right - left, height: bottom - top }
+  return { left, top, right, bottom, width: right - left, height: bottom - top }
 }
 
 export function createCampaignMap({ onChooseRoute } = {}) {
@@ -179,7 +179,7 @@ export function createCampaignMap({ onChooseRoute } = {}) {
     button.append(glyph, badge, name, here)
     button.addEventListener('click', () => chooseNode(node.nodeId))
     item.append(button, detail)
-    return { item, button, detail }
+    return { item, button, detail, overhangs: [name, here, badge] }
   }
 
   function build(view) {
@@ -259,6 +259,8 @@ export function createCampaignMap({ onChooseRoute } = {}) {
       entry.append(title, detail)
       stops.append(entry)
     }
+    // Changed entries start at the top, where an inspected stop appears.
+    stops.scrollTop = 0
   }
 
   function patch() {
@@ -283,13 +285,19 @@ export function createCampaignMap({ onChooseRoute } = {}) {
   }
 
   // Scrolls the map viewport, never the page, to the open stops, and to the current node too
-  // when both fit. Fake documents have no layout, so centring then waits for a real one.
+  // when both fit. A stop's box takes in the name, badge and "You are here" token that overhang
+  // its node while they show. Fake documents have no layout, so centring waits for a real one.
   function centreView() {
     const { viewport, nodes } = built
     const width = viewport.clientWidth
     const height = viewport.clientHeight
     if (typeof viewport.getBoundingClientRect !== 'function' || !(width > 0 && height > 0)) return
-    const boxOf = ({ nodeId }) => nodes.get(nodeId).item.getBoundingClientRect()
+    const boxOf = ({ nodeId }) => {
+      const { item, overhangs } = nodes.get(nodeId)
+      const shown = overhangs.map((part) => part.getBoundingClientRect())
+        .filter((box) => box.width > 0 && box.height > 0)
+      return bounds([item.getBoundingClientRect(), ...shown])
+    }
     const open = latestView.nodes.filter(({ available }) => available)
     let target = bounds((open.length > 0 ? open : latestView.nodes.slice(0, 1)).map(boxOf))
     const current = latestView.nodes.find((node) => node.current && !node.available)

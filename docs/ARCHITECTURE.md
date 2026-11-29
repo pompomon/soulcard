@@ -366,25 +366,28 @@ AI (`src/domain/ai-controller.js` `createAiController`): `chooseEncounterAction(
 
 - DOM and inline SVG inside the Campaign overlay, never WebGL, so a lost context can't hide a
   route decision. A decorative `aria-hidden` SVG draws stage bands, stars and links under one
-  native button per node, in map order. There's no raster art or dependency, so the PWA shell
-  doesn't change.
+  native button per node, in map order. There's no raster art or dependency, and the caching
+  rules don't change; the rebuilt JS and CSS give the precached shell a new revision.
 - `layoutCampaignMap(map)` is pure, deterministic and deep-frozen. It accepts any map
   `validateCampaignMap` accepts (1–16 nodes, any lanes per stage, links that skip stages), so
   21.5's generated maps reuse it. It never reorders a stage, because map order keys shop stock.
   Nodes get `along` and `across` fractions. Links get S-curve path data in a `MAP_BOX_SIZE`
-  (1000) box for both orientations; a link that skips a stage bows toward the nearer edge. Stars
-  come from an FNV-1a hash of the map ID, never `Math.random` or a campaign RNG stream.
+  (1000) box for both orientations; a link that skips a stage bows toward the nearer edge, no
+  further than the box. Stars come from an FNV-1a hash of the map ID, never `Math.random` or a
+  campaign RNG stream.
 - CSS picks the orientation: portrait runs bottom to top, landscape left to right. The SVG holds
   a group per orientation and CSS shows one; nodes sit at their `--along` and `--across`.
 - The plane keeps 80 px per stage in portrait and 70 px in landscape (64 and 72 px per lane) and
   scrolls inside the map viewport when bigger; at 844×390 the whole route fits. A new map, a new
   `boundaryKey` or reopening centres the viewport, never the page, on the open stops, with the
-  current node when both fit. A `ResizeObserver` re-centres when the viewport first gets a size
-  or flips orientation; other resizes keep the player's scroll.
+  current node when both fit. Each stop counts with its visible name, badge and "You are here"
+  token. A `ResizeObserver` re-centres when the viewport first gets a size or flips
+  orientation; other resizes keep the player's scroll.
 - `createCampaignMap` builds the DOM once per map ID and patches it by node ID, so focus and
-  scroll survive save-status renders. Outside route-map mode the map stays mounted but hidden:
-  tests read open stops from `[data-route-node][data-state="available"]`, and fake documents
-  need `createElementNS` and `removeAttribute`.
+  scroll survive save-status renders. The stops panel scrolls back to the top only when its
+  entries change. Outside route-map mode the map stays mounted but hidden: tests read open
+  stops from `[data-route-node][data-state="available"]`, and fake documents need
+  `createElementNS` and `removeAttribute`.
 
 ## 7. PWA, offline and updates
 
