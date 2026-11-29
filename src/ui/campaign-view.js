@@ -25,12 +25,14 @@ import {
   getCampaignShopTargets,
 } from '../domain/campaign-machine.js'
 import {
+  CAMPAIGN_MAP,
   CAMPAIGN_STAGE_COUNT,
   getCampaignMapNode,
   getCampaignNodeContent,
 } from '../domain/campaign-map.js'
 import { encounterTraitIds, getCampaignModifier } from '../domain/campaign-modifiers.js'
 import { getCard } from '../domain/cards.js'
+import { layoutCampaignMap } from './campaign-map-layout.js'
 
 // Display-only text for Campaign overlays. Every value is derived from a validated,
 // committed campaign snapshot; nothing here mutates state or draws RNG.
@@ -420,16 +422,55 @@ function fightDetail(fight, match, kind, state, nodeId) {
   return `${summary}. ${notes.join(' ')}`
 }
 
+const ROUTE_MAP_LAYOUT = layoutCampaignMap(CAMPAIGN_MAP)
+const VISITED_NODE_STATES = new Set(['active', 'completed'])
+
+// Where the player stands between nodes: the active node, otherwise the last completed one.
+function currentRouteNodeId(match) {
+  return activeNodeId(match)
+    ?? match.route.nodes.filter(({ state }) => state === 'completed').at(-1)?.id
+    ?? null
+}
+
+// Travelled links join consecutive visited nodes, open links lead from the current node to
+// an available one, and ahead links join nodes that are neither visited nor bypassed.
+function routeLinkState(from, to, states, currentId) {
+  const visited = (id) => VISITED_NODE_STATES.has(states.get(id))
+  if (visited(from) && visited(to)) {
+    const [fromStage, toStage] = [from, to].map((id) => getCampaignMapNode(id).stage)
+    const skipsVisit = [...states].some(([id, state]) => {
+      const { stage } = getCampaignMapNode(id)
+      return VISITED_NODE_STATES.has(state) && stage > fromStage && stage < toStage
+    })
+    return skipsVisit ? 'closed' : 'travelled'
+  }
+  if (from === currentId && states.get(to) === 'available') return 'open'
+  const untouched = (id) => !visited(id) && states.get(id) !== 'bypassed'
+  return untouched(from) && untouched(to) ? 'ahead' : 'closed'
+}
+
+function routeNodeLabel({ name, stage, state, current }, kind) {
+  if (state === 'available') return `Travel to ${name} (Stage ${stage} · ${kind})`
+  const here = current ? ' · You are here' : ''
+  return `${name} (Stage ${stage} · ${kind} · ${NODE_STATE_TEXT[state]}${here})`
+}
+
 export function routeMapView(match) {
+  const states = new Map(match.route.nodes.map(({ id, state }) => [id, state]))
+  const currentId = currentRouteNodeId(match)
   return {
     title: `Route map · Stage ${routeProgressText(match)}`,
     description: 'Choose your next stop. Paths you leave behind close for this run.',
     summary: expeditionSummary(match),
+    mapId: match.route.mapId,
+    // Changes with every route choice, so presentation can reset what it shows per boundary.
+    boundaryKey: `${match.runId}:${match.journal.length}`,
+    layout: ROUTE_MAP_LAYOUT,
     nodes: match.route.nodes.map(({ id, state }) => {
       const node = getCampaignMapNode(id)
       const content = getCampaignNodeContent(node)
       const kind = nodeKindText(node)
-      return {
+      const view = {
         nodeId: id,
         title: `Stage ${node.stage} · ${content.name}`,
         detail: node.kind === 'fight'
@@ -437,8 +478,19 @@ export function routeMapView(match) {
           : `${kind} · ${NODE_STATE_TEXT[state]}`,
         state,
         available: state === 'available',
+        kind: node.kind,
+        tier: node.kind === 'fight' ? content.tier : null,
+        name: content.name,
+        stage: node.stage,
+        current: id === currentId,
       }
+      return { ...view, label: routeNodeLabel(view, kind) }
     }),
+    links: ROUTE_MAP_LAYOUT.links.map(({ from, to }) => ({
+      from,
+      to,
+      state: routeLinkState(from, to, states, currentId),
+    })),
     modifiers: activeModifierLines(match),
   }
 }
