@@ -132,8 +132,9 @@ persistence, PWA, test pyramid) now live in ARCHITECTURE.md. Milestones and thei
   on an available stop travels; other stops show their detail. Modifiers moved to Run details.
 - The change is presentation only: no save, rule, event or simulation change. The contracts are in
   CAMPAIGN.md §6 and ARCHITECTURE.md §6 and §8. `layoutCampaignMap` accepts any valid map for 21.5.
-- Departures from the plan: "available" rather than "glowing" stops, 80 px (portrait) and 70 px
-  (landscape) per stage, and centring on all open stops, plus the current node when they fit.
+- Departures from the plan: "available" rather than "glowing" stops; 80 px (portrait) and 70 px
+  (landscape) per stage; centring on all open stops, plus the current node when they fit; and, on
+  landscape screens at most 26rem tall, actions across the panel's foot to leave the stops room.
 
 [roadmap-1-20]: https://github.com/pompomon/soulcard/blob/46a3577f72b5799845ff188af5cdbfa35e69c94c/docs/IMPLEMENTATION_ROADMAP.md
 [milestones]: https://github.com/pompomon/soulcard/blob/46a3577f72b5799845ff188af5cdbfa35e69c94c/docs/MILESTONES.md

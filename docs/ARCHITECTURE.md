@@ -377,6 +377,8 @@ AI (`src/domain/ai-controller.js` `createAiController`): `chooseEncounterAction(
   campaign RNG stream.
 - CSS picks the orientation: portrait runs bottom to top, landscape left to right. The SVG holds
   a group per orientation and CSS shows one; nodes sit at their `--along` and `--across`.
+  Landscape puts the stops beside the map; on screens at most 26rem tall the actions span the
+  panel's foot, so the stops keep room.
 - The plane keeps 80 px per stage in portrait and 70 px in landscape (64 and 72 px per lane) and
   scrolls inside the map viewport when bigger; at 844×390 the whole route fits. A new map, a new
   `boundaryKey` or reopening centres the viewport, never the page, on the open stops, with the

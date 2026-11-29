@@ -1008,6 +1008,19 @@ button:disabled {
   }
 }
 
+/* On short landscape screens the actions span the panel, so the stops keep room. */
+@media (orientation: landscape) and (max-height: 26rem) {
+  .campaign-overlay[data-campaign-mode="route-map"] .campaign-overlay__panel {
+    grid-template:
+      "map heading" auto
+      "map description" auto
+      "map stops" minmax(0, 1fr)
+      "map status" auto
+      "actions actions" auto
+      / minmax(0, 1fr) min(16rem, 42%);
+  }
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
