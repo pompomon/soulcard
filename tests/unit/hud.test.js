@@ -10,11 +10,13 @@ import {
   getEligibleHoldTargets,
 } from '../../src/domain/campaign-machine.js'
 import { describeEncounterRule } from '../../src/domain/campaign-encounter-rules.js'
+import { CAMPAIGN_MAP } from '../../src/domain/campaign-map.js'
 import { createMatch, revealOrContinue } from '../../src/domain/match-machine.js'
 import { BASELINE_RULESET } from '../../src/domain/ruleset.js'
 import { restoreRunSave } from '../../src/persistence/run-schema.js'
 import { blockerText, encounterRuleText, routeMapView } from '../../src/ui/campaign-view.js'
 import { createCampaignMap } from '../../src/ui/campaign-map.js'
+import { layoutCampaignMap } from '../../src/ui/campaign-map-layout.js'
 import { createGameScreen } from '../../src/ui/hud.js'
 import { createCampaignOverlay } from '../../src/ui/overlays.js'
 import { createUpdateNotice } from '../../src/ui/update-notice.js'
@@ -1554,6 +1556,25 @@ test('Route map centring counts shown labels and keeps the open stops when both 
   map.hide()
   map.update(view, { enabled: true })
   assert.deepEqual([viewport.scrollLeft, viewport.scrollTop], [0, 404.5])
+  map.teardown()
+})
+
+test('Route map numerals keep each stage number, however far apart the stages are', (t) => {
+  installFakeDocument(t)
+  const numbers = [1, 4, 9, 40, 90, 400, 4000]
+  const layout = layoutCampaignMap({
+    ...CAMPAIGN_MAP,
+    nodes: CAMPAIGN_MAP.nodes.map((node) => ({ ...node, stage: numbers[node.stage - 1] })),
+  })
+  const map = createCampaignMap({ onChooseRoute: () => {} })
+  map.update({ ...routeMapView(restoredFixture('campaign-save-route-v9.json')), layout })
+
+  assert.deepEqual(
+    descendants(map.element)
+      .filter(({ className }) => className === 'campaign-map__stage')
+      .map(({ textContent }) => textContent),
+    ['I', 'IV', 'IX', 'XL', 'XC', 'CD', '4000'],
+  )
   map.teardown()
 })
 

@@ -19,10 +19,15 @@ const NODE_GLYPHS = Object.freeze({
 })
 const CHECK_PATH = 'M7 12.5L10.5 16L17 8.5'
 const CROSS_PATH = 'M8 8L16 16M16 8L8 16'
-const ROMAN_NUMERALS = Object.freeze([[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']])
+const ROMAN_NUMERALS = Object.freeze([
+  [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'],
+  [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I'],
+])
 
-function romanNumeral(value) {
-  let rest = value
+// Roman numerals end at 3999; any later stage a valid map may number shows its digits.
+function stageNumeral(stage) {
+  if (stage > 3999) return String(stage)
+  let rest = stage
   let text = ''
   for (const [amount, numeral] of ROMAN_NUMERALS) {
     for (; rest >= amount; rest -= amount) text += numeral
@@ -196,7 +201,7 @@ export function createCampaignMap({ onChooseRoute } = {}) {
     numerals.setAttribute('aria-hidden', 'true')
     for (const { stage, along } of layout.stages) {
       const numeral = htmlElement('span', 'campaign-map__stage')
-      numeral.textContent = romanNumeral(stage)
+      numeral.textContent = stageNumeral(stage)
       setStyleProperty(numeral, '--along', along)
       numerals.append(numeral)
     }

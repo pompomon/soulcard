@@ -369,13 +369,15 @@ AI (`src/domain/ai-controller.js` `createAiController`): `chooseEncounterAction(
   native button per node, in map order. There's no raster art or dependency, and the caching
   rules don't change; the rebuilt JS and CSS give the precached shell a new revision.
 - `layoutCampaignMap(map)` is pure, deterministic and deep-frozen. It accepts any map
-  `validateCampaignMap` accepts (1–16 nodes, any lanes per stage, links that skip stages), so
-  21.5's generated maps reuse it. It never reorders a stage, because map order keys shop stock.
-  Nodes get `along` and `across` fractions. Links get cubic path data for both orientations,
-  inside a `MAP_BOX_SIZE` (1000) box. A link between neighbouring stages is an S-curve; a link
-  that skips stages chains one curve per stage gap and passes each skipped stage level, in the
-  nearest gap between or beside its nodes, so it clears every button it skips. Stars come from
-  an FNV-1a hash of the map ID, never `Math.random` or a campaign RNG stream.
+  `validateCampaignMap` accepts (1–16 nodes, any lanes per stage, links that skip stages, gaps in
+  stage numbers), so 21.5's generated maps reuse it. It never reorders a stage, because map order
+  keys shop stock. Only stages that hold nodes take room, and each keeps its number for its
+  numeral (Roman up to 3999, then digits). Nodes get `along` and `across` fractions. Links get
+  cubic path data for both orientations, inside a `MAP_BOX_SIZE` (1000) box: one cubic per stage
+  gap, turning mid-gap, so a link clears the buttons beside its ends. A link that skips stages
+  passes each skipped stage level, in the nearest gap between or beside its nodes, so it clears
+  every button it skips. Stars come from an FNV-1a hash of the map ID, never `Math.random` or a
+  campaign RNG stream.
 - CSS picks the orientation: portrait runs bottom to top, landscape left to right. The SVG holds
   a group per orientation and CSS shows one; nodes sit at their `--along` and `--across`.
   Landscape puts the stops beside the map; on screens at most 26rem tall the actions span the
