@@ -362,6 +362,41 @@ AI (`src/domain/ai-controller.js` `createAiController`): `chooseEncounterAction(
 - `accessibility-baseline.test.js` `rule()` matches selector whitespace; reformatting
   `style.css` can break it.
 
+### Campaign route map (`src/ui/campaign-map.js`, `src/ui/campaign-map-layout.js`)
+
+- DOM and inline SVG inside the Campaign overlay, never WebGL, so a lost context can't hide a
+  route decision. A decorative `aria-hidden` SVG draws stage bands, stars and links under one
+  native button per node, in map order. There's no raster art or dependency, and the caching
+  rules don't change; the rebuilt JS and CSS give the precached shell a new revision.
+- `layoutCampaignMap(map)` is pure, deterministic and deep-frozen. It accepts any map
+  `validateCampaignMap` accepts (1–16 nodes, any lanes per stage, links that skip stages, gaps in
+  stage numbers), so 21.5's generated maps reuse it. It never reorders a stage, because map order
+  keys shop stock. Only stages that hold nodes take room, and each keeps its number for its
+  numeral (Roman up to 3999, then digits). Nodes get `along` and `across` fractions. Links get
+  cubic path data for both orientations, inside a `MAP_BOX_SIZE` (1000) box: one cubic per stage
+  gap, turning mid-gap, so a link clears the buttons beside its ends. A link that skips stages
+  passes each skipped stage level, in the nearest gap between or beside its nodes, so it clears
+  every button it skips. Stars come from an FNV-1a hash of the map ID, never `Math.random` or a
+  campaign RNG stream.
+- CSS picks the orientation: portrait runs bottom to top, landscape left to right. The SVG holds
+  a group per orientation and CSS shows one; nodes sit at their `--along` and `--across`.
+  Landscape puts the stops beside the map; on screens at most 26rem tall the actions span the
+  panel's foot, so the stops keep room. Stage numerals keep 4.5:1 contrast and locked borders
+  3:1 against the map, glow and stage bands included; stop glyphs keep 3:1 against their fill.
+- The plane keeps 80 px per stage in portrait and 70 px in landscape (64 and 72 px per lane) and
+  scrolls inside the map viewport when bigger; at 844×390 the whole route fits. A new map, a new
+  `boundaryKey` or reopening centres the viewport, never the page, on the open stops, with the
+  current node when both fit. Each stop counts with its visible name, badge and "You are here"
+  token. A `ResizeObserver` re-centres when the viewport first gets a size or flips
+  orientation; other resizes keep the player's scroll.
+- `createCampaignMap` builds the DOM once per map and patches it by node ID, so focus and
+  scroll survive save-status renders. It builds again only when the map ID, the layout or a
+  node's ID, kind, tier or name changes, so a map that keeps its ID never shows stale stops.
+  The stops panel scrolls back to the top only when its entries change. Outside route-map mode
+  the map stays mounted but hidden: tests read open stops from
+  `[data-route-node][data-state="available"]`, and fake documents need `createElementNS` and
+  `removeAttribute`.
+
 ## 7. PWA, offline and updates
 
 - `vite.config.js`: `base: './'`. `createServiceWorkerPlugin` injects the shell list and a
@@ -409,6 +444,9 @@ Measured timings and heap readings are observations, not budgets.
 Accessibility (`tests/unit/accessibility-baseline.test.js`):
 
 - Named native controls with targets ≥44×44 CSS px, letterboxed layouts included.
+- Route map nodes are 48 px buttons named by `aria-label` and described by their stop detail
+  (`aria-describedby`). `aria-current="location"` marks the current node and `aria-pressed` the
+  inspected one; visible text inside a node is `aria-hidden`.
 - A 3px visible focus outline; polite, atomic status regions.
 - The canvas is presentational; Reveal / Continue is the accessible action.
 - `lang="en"`, `viewport-fit=cover` and safe-area insets; minimum viewport 320×480.

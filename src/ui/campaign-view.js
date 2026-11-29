@@ -460,7 +460,7 @@ export function routeMapView(match) {
   const currentId = currentRouteNodeId(match)
   return {
     title: `Route map · Stage ${routeProgressText(match)}`,
-    description: 'Choose your next stop. Paths you leave behind close for this run.',
+    description: 'Choose an available stop to travel there. Choose any other stop to read about it.',
     summary: expeditionSummary(match),
     mapId: match.route.mapId,
     // Changes with every route choice, so presentation can reset what it shows per boundary.
@@ -491,7 +491,6 @@ export function routeMapView(match) {
       to,
       state: routeLinkState(from, to, states, currentId),
     })),
-    modifiers: activeModifierLines(match),
   }
 }
 

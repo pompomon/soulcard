@@ -175,6 +175,19 @@ high-court; 4 bazaar, vault, camp; 5 watch, night-watch; 6 sanctum; 7 finale.
 - Every decision is an overlay inside Game (`createCampaignOverlay`, views in
   `src/ui/campaign-view.js`). Hold choices appear once their save is `saved` or `failed`; retry,
   reward and end overlays wait for event presentation. A failed save offers a retry.
+- The route map overlay draws the map (`routeMapView`, `createCampaignMap` in
+  `src/ui/campaign-map.js`): every node at its stage on a night-sky chart, joined by its links.
+  There's no text list of stops. One tap on an available stop calls
+  `chooseRoute({nodeId, step})`. Available stops stay disabled until the boundary's save is
+  `saved`, and while a decision is busy. A tap on any other stop shows its title and detail,
+  including a fight's rule and traits, in the panel under the map; a second tap hides it. That
+  inspection is UI state: it's never saved and resets with each route choice.
+- Every node state has a shape cue as well as a colour: available (gold ring and name),
+  completed (check), bypassed (cross) and locked (dashed). "You are here" marks the current node:
+  the active node, else the last completed one. Links are travelled, open (from the current node
+  to an available one), ahead (between untouched nodes) or closed.
+- Active modifiers appear in Run details, not on the route map. Run details keeps its text Route
+  lines.
 - Encounter rules (§3) add no HUD rows. Once a rule is active, the Stage metric shows its state
   instead of the supply modes (`encounterStageText`): "Race 3–5 of 10" (player, then opponent
   wins), "Stake 3 each" (`describeEncounterRule(...).stake`) or "Attrition 2". Run details names

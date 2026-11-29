@@ -114,7 +114,11 @@ async function run() {
   const overlay = query('#app [data-campaign-overlay]', 'Campaign overlay')
   assert(overlay.getAttribute('role') === 'dialog', 'Route map must be a dialog')
   const gate = query('#app button[data-route-node="gate"]', 'gate route choice')
-  assertButton(gate, 'Stage 1 · Suit Opposition')
+  assertButton(gate)
+  assert(
+    gate.getAttribute('aria-label') === 'Travel to Suit Opposition (Stage 1 · Fight)',
+    'The gate stop must be named for travel',
+  )
   await waitFor(
     () => overlay.hidden === false && gate.disabled === false,
     'enabled gate route choice',

@@ -1,10 +1,11 @@
 # History
 
 Retired plans, condensed. The full texts stay in git, and each section links the plan's last
-version: commit `46a3577` up to Tarot card art, and `84dde50` for the short-deck setting and the
-Campaign encounter rules. Binding contracts were moved into [ARCHITECTURE.md](ARCHITECTURE.md) and
-[CAMPAIGN.md](CAMPAIGN.md), and open items into [ROADMAP.md](ROADMAP.md). Read an archived plan
-only when you need its rationale or measured evidence.
+version: commit `46a3577` up to Tarot card art, `84dde50` for the short-deck setting and the
+Campaign encounter rules, and `7213a9c` for the Campaign map visualisation. Binding contracts were
+moved into [ARCHITECTURE.md](ARCHITECTURE.md) and [CAMPAIGN.md](CAMPAIGN.md), and open items into
+[ROADMAP.md](ROADMAP.md). Read an archived plan only when you need its rationale or measured
+evidence.
 
 ## MVP roadmap, milestones 1–20 ([roadmap][roadmap-1-20], [checklist][milestones])
 
@@ -125,6 +126,16 @@ persistence, PWA, test pyramid) now live in ARCHITECTURE.md. Milestones and thei
   options A, C, E and G on seeds 0–9,999 and says why B, D and F were dropped; the plan has the
   scratch-probe figures behind the starts.
 
+## Campaign map visualisation ([plan][map-plan]), #56, #57 and #58
+
+- The route map draws its stops and links on a procedural night sky in DOM and inline SVG. One tap
+  on an available stop travels; other stops show their detail. Modifiers moved to Run details.
+- The change is presentation only: no save, rule, event or simulation change. The contracts are in
+  CAMPAIGN.md §6 and ARCHITECTURE.md §6 and §8. `layoutCampaignMap` accepts any valid map for 21.5.
+- Departures from the plan: "available" rather than "glowing" stops; 80 px (portrait) and 70 px
+  (landscape) per stage; centring on all open stops, plus the current node when they fit; and, on
+  landscape screens at most 26rem tall, actions across the panel's foot to leave the stops room.
+
 [roadmap-1-20]: https://github.com/pompomon/soulcard/blob/46a3577f72b5799845ff188af5cdbfa35e69c94c/docs/IMPLEMENTATION_ROADMAP.md
 [milestones]: https://github.com/pompomon/soulcard/blob/46a3577f72b5799845ff188af5cdbfa35e69c94c/docs/MILESTONES.md
 [m19-qa]: https://github.com/pompomon/soulcard/blob/46a3577f72b5799845ff188af5cdbfa35e69c94c/docs/MILESTONE_19_QA.md
@@ -137,3 +148,4 @@ persistence, PWA, test pyramid) now live in ARCHITECTURE.md. Milestones and thei
 [short-deck-plan]: https://github.com/pompomon/soulcard/blob/84dde5006f13792824deeeab7a9c7fe476a62e90/docs/plans/short-deck-setting.md
 [encounter-rules-plan]: https://github.com/pompomon/soulcard/blob/84dde5006f13792824deeeab7a9c7fe476a62e90/docs/plans/campaign-encounter-rules.md
 [faster-matches]: https://github.com/pompomon/soulcard/blob/84dde5006f13792824deeeab7a9c7fe476a62e90/docs/plans/faster-matches.md
+[map-plan]: https://github.com/pompomon/soulcard/blob/7213a9c8b67f648ec59dda0f3673a26626758b25/docs/plans/campaign-map-visualisation.md

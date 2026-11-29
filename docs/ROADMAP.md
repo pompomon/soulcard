@@ -15,15 +15,14 @@ Status, open work and delivery rules. Contracts live in [ARCHITECTURE.md](ARCHIT
 | 21.4 Encounter Archetypes and Elite Ladder | Done (#42; signed off in #49, keeping Plunder suspends Spoils of War) |
 | Faster matches: Classic short-deck setting | Done (#52) |
 | Faster matches: Campaign encounter rules | Done (#53, #54) |
-| Campaign map visualisation | Next ([plan](plans/campaign-map-visualisation.md)) |
-| 21.5 Seeded Procedural Campaign | After the map visualisation |
+| Campaign map visualisation | Done (#56, #57, #58) |
+| 21.5 Seeded Procedural Campaign | Next |
 | 21.6 First-class Keyboard Support | After 21.5 |
 
-Milestone 21 (post-MVP expansion) closes when 21.6 is signed off. Outside the 21.x line, uniform
-piles and phone footer, Tarot card art and the faster-matches work are complete. The
-faster-matches work came first so that 21.5 tunes generated content with the encounter rules in
-place. The Campaign map visualisation comes before 21.5, so that generated maps and their browser
-checks target the drawn map from the start.
+Milestone 21 (post-MVP expansion) closes when 21.6 is signed off. Work outside the 21.x line is
+complete: uniform piles and phone footer, Tarot card art, the faster-matches work and the Campaign
+map visualisation. The last two came before 21.5, so that it tunes generated content with the
+encounter rules in place and draws generated maps with the map's layout and browser checks.
 
 ## Delivery rules
 
@@ -67,6 +66,10 @@ checks target the drawn map from the start.
   [Campaign encounter rules](HISTORY.md#campaign-encounter-rules-plan-research-53-and-54): the
   generator assigns each generated fight a rule ([CAMPAIGN.md](CAMPAIGN.md) §9), and the
   campaign simulation extends the fight probe (`npm run probe:campaign`, CAMPAIGN.md §11).
+- Builds on the
+  [Campaign map visualisation](HISTORY.md#campaign-map-visualisation-plan-56-57-and-58):
+  generated maps draw with `layoutCampaignMap` ([ARCHITECTURE.md](ARCHITECTURE.md) §6), and
+  their browser checks extend the route-map checks in the 21.3 and 21.4 harnesses.
 - Build simulation and report tooling for complete campaigns, including route choices and
   deterministic partial outcomes, separate from the single-match simulator.
 - Tune balance with that tooling. The inputs are in [CAMPAIGN.md](CAMPAIGN.md).

@@ -13,28 +13,28 @@ const ELITE_REWARD = 'Elite reward: a high card or Greater Mend.'
 const BOSS_FIGHT = 'Boss fight · Sovereign archetype · 2 damage on a loss'
 // The stage-3 map of the elite-choice save labels every node kind on the expedition.
 const STAGE_3_NODES = Object.freeze([
-  ['gate', false, 'Stage 1 · Suit Opposition', 'Fight · Suit Legion archetype · 1 damage on a loss · 3-coin bounty · Completed. Rule: Race to 10.'],
-  ['market', false, 'Stage 2 · Wayside Market', 'Shop · Bypassed'],
-  ['shrine', false, 'Stage 2 · Crossroads Shrine', 'Event · Completed'],
-  ['court', true, 'Stage 3 · Royal Court', 'Fight · Court archetype · 1 damage on a loss · 4-coin bounty · Available. Rule: Double or nothing.'],
+  ['gate', 'completed', 'Suit Opposition (Stage 1 · Fight · Completed)', 'Fight · Suit Legion archetype · 1 damage on a loss · 3-coin bounty · Completed. Rule: Race to 10.'],
+  ['market', 'bypassed', 'Wayside Market (Stage 2 · Shop · Bypassed)', 'Shop · Bypassed'],
+  ['shrine', 'completed', 'Crossroads Shrine (Stage 2 · Event · Completed · You are here)', 'Event · Completed'],
+  ['court', 'available', 'Travel to Royal Court (Stage 3 · Fight)', 'Fight · Court archetype · 1 damage on a loss · 4-coin bounty · Available. Rule: Double or nothing.'],
   [
     'high-court',
-    true,
-    'Stage 3 · High Court',
+    'available',
+    'Travel to High Court (Stage 3 · Elite fight)',
     `Elite fight · Court archetype · 2 damage on a loss · 6-coin bounty · Available. ${ELITE_REWARD} Rule: Attrition. ${COURT_ETIQUETTE}`,
   ],
-  ['bazaar', false, 'Stage 4 · Ember Bazaar', 'Shop · Locked'],
-  ['vault', false, "Stage 4 · Oathkeeper's Vault", 'Event · Locked'],
-  ['camp', false, 'Stage 4 · Roadside Camp', 'Rest · Locked'],
-  ['watch', false, 'Stage 5 · Watch of Tens', 'Fight · Watch archetype · 1 damage on a loss · Locked. Rule: Double or nothing.'],
+  ['bazaar', 'locked', 'Ember Bazaar (Stage 4 · Shop · Locked)', 'Shop · Locked'],
+  ['vault', 'locked', "Oathkeeper's Vault (Stage 4 · Event · Locked)", 'Event · Locked'],
+  ['camp', 'locked', 'Roadside Camp (Stage 4 · Rest · Locked)', 'Rest · Locked'],
+  ['watch', 'locked', 'Watch of Tens (Stage 5 · Fight · Locked)', 'Fight · Watch archetype · 1 damage on a loss · Locked. Rule: Double or nothing.'],
   [
     'night-watch',
-    false,
-    'Stage 5 · Night Watch',
+    'locked',
+    'Night Watch (Stage 5 · Elite fight · Locked)',
     `Elite fight · Watch archetype · 2 damage on a loss · Locked. ${ELITE_REWARD} Rule: Attrition. ${PLUNDER}`,
   ],
-  ['sanctum', false, 'Stage 6 · Last Light Sanctum', 'Rest · Locked'],
-  ['finale', false, 'Stage 7 · Ace Sovereign', `${BOSS_FIGHT} · Locked. Defeat to complete the expedition. Rule: Attrition.`],
+  ['sanctum', 'locked', 'Last Light Sanctum (Stage 6 · Rest · Locked)', 'Rest · Locked'],
+  ['finale', 'locked', 'Ace Sovereign (Stage 7 · Boss fight · Locked)', `${BOSS_FIGHT} · Locked. Defeat to complete the expedition. Rule: Attrition.`],
 ])
 const ELITE_OFFERS = Object.freeze([
   ['new-card', true, 'New card: AC', 'Add AC to your deck.'],
@@ -138,24 +138,75 @@ function visibleOverlayButtons() {
   return queryAll('#app [data-campaign-overlay] button').filter(isShown)
 }
 
+// Route map stops carry their accessible name in aria-label; other controls in their text.
+function buttonName(button) {
+  return button.getAttribute('aria-label') ?? button.textContent.trim()
+}
+
 function visibleOverlayButtonLabels() {
-  return visibleOverlayButtons().map((button) => button.textContent.trim())
+  return visibleOverlayButtons().map(buttonName)
 }
 
 let controlsChecked = 0
+let mapsChecked = 0
 
-// Every visible overlay control must stay inside the viewport with a 44px target.
+// Every visible overlay control keeps a 44px target and stays inside the viewport width.
+// Route map stops scroll inside the map instead; checkMap places them.
 function checkVisibleControls(context) {
   for (const button of visibleOverlayButtons()) {
-    const name = `${context}: ${button.textContent.trim()}`
+    const name = `${context}: ${buttonName(button)}`
     const rect = button.getBoundingClientRect()
     assert(
-      rect.left >= 0 && rect.right <= globalThis.innerWidth + 0.5,
+      button.dataset.routeNode !== undefined
+        || (rect.left >= 0 && rect.right <= globalThis.innerWidth + 0.5),
       `${name} must fit the viewport width`,
     )
     assert(rect.width >= 44 && rect.height >= 44, `${name} must keep a 44px target`)
     controlsChecked += 1
   }
+}
+
+// Every route stop is a button on the drawn map, named for its stage, kind and state and
+// described by its detail. Only available stops travel when chosen.
+function mapNodes() {
+  return queryAll('#app button[data-route-node]').map((button) => {
+    assertButton(button)
+    const detail = document.getElementById(button.getAttribute('aria-describedby') ?? '')
+    assert(detail !== null, `${button.dataset.routeNode} must reference its detail`)
+    return Object.freeze({
+      id: button.dataset.routeNode,
+      state: button.dataset.state,
+      available: button.dataset.state === 'available',
+      enabled: button.disabled === false,
+      label: button.getAttribute('aria-label'),
+      detail: detail.textContent.trim(),
+    })
+  })
+}
+
+// The map draws a decorative chart under its stops and scrolls its open stops into view.
+function checkMap(context) {
+  const map = query('#app [data-campaign-map]', `${context} map`)
+  assert(isShown(map), `${context} map must be shown`)
+  const chart = query('#app [data-campaign-map] svg.campaign-map__chart', `${context} chart`)
+  assert(chart.getAttribute('aria-hidden') === 'true', `${context} chart must be decorative`)
+  assert(
+    chart.querySelectorAll('.campaign-map__link').length > 0,
+    `${context} chart must draw the paths between stops`,
+  )
+  const frame = query('#app .campaign-map__viewport', `${context} map viewport`)
+    .getBoundingClientRect()
+  const open = queryAll('#app button[data-route-node][data-state="available"]')
+  assert(open.length > 0, `${context} must offer a stop`)
+  for (const button of open) {
+    const rect = button.getBoundingClientRect()
+    assert(
+      rect.left >= frame.left - 0.5 && rect.right <= frame.right + 0.5
+        && rect.top >= frame.top - 0.5 && rect.bottom <= frame.bottom + 0.5,
+      `${context}: ${buttonName(button)} must be scrolled into the map's view`,
+    )
+  }
+  mapsChecked += 1
 }
 
 function dialogSemantics() {
@@ -168,8 +219,8 @@ function dialogSemantics() {
   })
 }
 
-// Route nodes, reward offers, and rest options: available entries are buttons that
-// reference their detail; unavailable entries stay readable as text.
+// Reward offers and rest options: available entries are buttons that reference their
+// detail; unavailable entries stay readable as text.
 function choiceRows(selector, dataKey) {
   return queryAll(selector).map((element) => {
     const detail = element.parentElement.querySelector('.campaign-offer__detail')
@@ -193,7 +244,7 @@ function choiceRows(selector, dataKey) {
 }
 
 function nodeTuples(rows) {
-  return rows.map(({ id, button, title, detail }) => [id, button, title, detail])
+  return rows.map(({ id, state, label, detail }) => [id, state, label, detail])
 }
 
 function optionTuples(rows) {
@@ -201,7 +252,7 @@ function optionTuples(rows) {
 }
 
 function availableNodeIds(rows) {
-  return rows.filter(({ button }) => button).map(({ id }) => id)
+  return rows.filter(({ available }) => available).map(({ id }) => id)
 }
 
 function detailSectionLines(title) {
@@ -404,12 +455,13 @@ async function run() {
   const dialog = dialogSemantics()
   assert(dialog.role === 'dialog' && dialog.modal === 'true', 'Route map must be a modal dialog')
   assert(dialog.label === 'Route map · Stage 3/7', 'Route map must be labelled by its heading')
-  const stage3Nodes = choiceRows('#app [data-route-node]', 'routeNode')
+  const stage3Nodes = mapNodes()
   assert(
     sameJson(nodeTuples(stage3Nodes), STAGE_3_NODES),
     'The stage-3 map must label every elite, rest, and boss node',
   )
   checkVisibleControls('Stage-3 route map')
+  checkMap('Stage-3 route map')
   const routeButtons = visibleOverlayButtonLabels()
   await chooseRoute(app, 'high-court', 'High Court')
 
@@ -486,19 +538,19 @@ async function run() {
   const greaterMend = query('#app button[data-reward-offer="mend"]', 'Greater Mend offer')
   await commit(app, greaterMend, 'Greater Mend')
   await waitForBoundary(app, 'Route map · Stage 4/7', 'stage-4 route map')
-  const stage4Nodes = choiceRows('#app [data-route-node]', 'routeNode')
+  const stage4Nodes = mapNodes()
   const eliteRewardResult = Object.freeze({
     health: metricText('campaign-health'),
     currency: app.runSnapshot.match.currency,
-    available: nodeTuples(stage4Nodes.filter(({ button }) => button)),
+    available: nodeTuples(stage4Nodes.filter(({ available }) => available)),
   })
   assert(eliteRewardResult.health === '4/5', 'Greater Mend must restore 2 health')
   assert(eliteRewardResult.currency === 14, 'The elite bounty must be paid with the reward')
   assert(
     sameJson(eliteRewardResult.available, [
-      ['bazaar', true, 'Stage 4 · Ember Bazaar', 'Shop · Available'],
-      ['vault', true, "Stage 4 · Oathkeeper's Vault", 'Event · Available'],
-      ['camp', true, 'Stage 4 · Roadside Camp', 'Rest · Available'],
+      ['bazaar', 'available', 'Travel to Ember Bazaar (Stage 4 · Shop)', 'Shop · Available'],
+      ['vault', 'available', "Travel to Oathkeeper's Vault (Stage 4 · Event)", 'Event · Available'],
+      ['camp', 'available', 'Travel to Roadside Camp (Stage 4 · Rest)', 'Rest · Available'],
     ]),
     'The elite win must open the shop, event, and camp',
   )
@@ -568,21 +620,21 @@ async function run() {
     restFailure.health === '2/5' && restFailure.route === '4/7',
     'The healed state must stay hidden until the rest saves',
   )
-  assert(document.querySelector('#app [data-route-node]') === null, 'The map must stay hidden')
+  assert(queryAll('#app [data-route-node]').every((node) => !isShown(node)), 'The map must stay hidden')
   checkVisibleControls('Failed rest save')
   const retrySave = query('#app [data-action="campaign-save"]', 'Retry save action')
   assertButton(retrySave, 'Retry save')
   retrySave.click()
   await waitForBoundary(app, 'Route map · Stage 5/7', 'saved stage-5 route map')
-  const stage5Nodes = choiceRows('#app [data-route-node]', 'routeNode')
+  const stage5Nodes = mapNodes()
   assert(metricText('campaign-health') === '4/5', 'Resting must restore 2 health')
   assert(
-    sameJson(nodeTuples(stage5Nodes.filter(({ button }) => button)), [
-      ['watch', true, 'Stage 5 · Watch of Tens', 'Fight · Watch archetype · 1 damage on a loss · Available. Rule: Double or nothing.'],
+    sameJson(nodeTuples(stage5Nodes.filter(({ available }) => available)), [
+      ['watch', 'available', 'Travel to Watch of Tens (Stage 5 · Fight)', 'Fight · Watch archetype · 1 damage on a loss · Available. Rule: Double or nothing.'],
       [
         'night-watch',
-        true,
-        'Stage 5 · Night Watch',
+        'available',
+        'Travel to Night Watch (Stage 5 · Elite fight)',
         `Elite fight · Watch archetype · 2 damage on a loss · Available. ${ELITE_REWARD} Rule: Race to 10. ${PLUNDER}`,
       ],
     ]),
@@ -631,7 +683,7 @@ async function run() {
   await waitForBoundary(app, 'Route map · Stage 6/7', 'stage-6 route map')
   assert(metricText('campaign-health') === '5/5', 'Mend must restore full health')
   assert(
-    sameJson(availableNodeIds(choiceRows('#app [data-route-node]', 'routeNode')), ['sanctum']),
+    sameJson(availableNodeIds(mapNodes()), ['sanctum']),
     'Every route must cross the sanctum',
   )
   await chooseRoute(app, 'sanctum', 'Last Light Sanctum')
@@ -661,13 +713,13 @@ async function run() {
     'walking on from the sanctum',
   )
   await waitForBoundary(app, 'Route map · Stage 7/7', 'stage-7 route map')
-  const finale = nodeTuples(choiceRows('#app [data-route-node]', 'routeNode'))
-    .filter(([, button]) => button)
+  const finale = nodeTuples(mapNodes().filter(({ available }) => available))
+  checkMap('Stage-7 route map')
   assert(
     sameJson(finale, [[
       'finale',
-      true,
-      'Stage 7 · Ace Sovereign',
+      'available',
+      'Travel to Ace Sovereign (Stage 7 · Boss fight)',
       `${BOSS_FIGHT} · Available. Defeat to complete the expedition. Rule: Attrition.`,
     ]]),
     'The boss must be the only stage-7 node',
@@ -736,10 +788,9 @@ async function run() {
     canvasCount: document.querySelectorAll('#app canvas').length,
     dialog,
     controlsChecked,
+    mapsChecked,
     routeMap: {
-      nodes: stage3Nodes.map(({ id, button, detail }) => (
-        `${id}: ${button ? 'button' : 'text'} · ${detail}`
-      )),
+      nodes: stage3Nodes.map(({ label, detail }) => `${label} — ${detail}`),
       buttons: routeButtons,
     },
     eliteFight: {

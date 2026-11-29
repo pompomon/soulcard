@@ -53,10 +53,11 @@ function isShown(element) {
   return element.closest('[hidden]') === null
 }
 
+// Route map stops carry their accessible name in aria-label; other controls in their text.
 function visibleOverlayButtons() {
   return queryAll('#app [data-campaign-overlay] button')
     .filter(isShown)
-    .map((button) => button.textContent.trim())
+    .map((button) => button.getAttribute('aria-label') ?? button.textContent.trim())
 }
 
 function detailSectionLines(title) {
@@ -277,7 +278,7 @@ async function run() {
   )
   const routeMap = Object.freeze({
     heading: heading.textContent,
-    available: queryAll('#app button[data-route-node]')
+    available: queryAll('#app button[data-route-node][data-state="available"]')
       .map((button) => button.dataset.routeNode),
     buttons: visibleOverlayButtons(),
   })
