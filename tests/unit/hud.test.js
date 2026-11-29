@@ -13,7 +13,7 @@ import { describeEncounterRule } from '../../src/domain/campaign-encounter-rules
 import { createMatch, revealOrContinue } from '../../src/domain/match-machine.js'
 import { BASELINE_RULESET } from '../../src/domain/ruleset.js'
 import { restoreRunSave } from '../../src/persistence/run-schema.js'
-import { blockerText, encounterRuleText } from '../../src/ui/campaign-view.js'
+import { blockerText, encounterRuleText, routeMapView } from '../../src/ui/campaign-view.js'
 import { createGameScreen } from '../../src/ui/hud.js'
 import { createCampaignOverlay } from '../../src/ui/overlays.js'
 import { createUpdateNotice } from '../../src/ui/update-notice.js'
@@ -1127,6 +1127,95 @@ async function settleWrite(controller, writes, index) {
   await controller.whenIdle()
   await flushMicrotasks()
 }
+
+function linkStates(view, except = 'ahead') {
+  return Object.fromEntries(view.links
+    .filter(({ state }) => state !== except)
+    .map(({ from, to, state }) => [`${from}>${to}`, state]))
+}
+
+test('Route map views carry what the map draws for each boundary', () => {
+  const start = routeMapView(createCampaignRun({
+    runId: 'hud-map-view',
+    seed: 3,
+    ruleset: BASELINE_RULESET,
+  }))
+  assert.equal(start.mapId, 'expedition-v2')
+  assert.equal(start.boundaryKey, 'hud-map-view:0')
+  assert.equal(start.layout.nodes.length, 12)
+  assert.ok(Object.isFrozen(start.layout))
+  assert.deepEqual(start.nodes[0], {
+    nodeId: 'gate',
+    title: 'Stage 1 · Suit Opposition',
+    detail: start.nodes[0].detail,
+    state: 'available',
+    available: true,
+    kind: 'fight',
+    tier: 'normal',
+    name: 'Suit Opposition',
+    stage: 1,
+    current: false,
+    label: 'Travel to Suit Opposition (Stage 1 · Fight)',
+  })
+  assert.ok(start.nodes.every(({ current }) => !current))
+  assert.equal(start.links.length, 21)
+  assert.deepEqual(linkStates(start), {})
+
+  const route = restoredFixture('campaign-save-route-v9.json')
+  const stage2 = routeMapView(route)
+  assert.equal(stage2.boundaryKey, `${route.runId}:${route.journal.length}`)
+  assert.deepEqual(
+    stage2.nodes
+      .filter(({ nodeId }) => ['gate', 'market', 'high-court', 'camp', 'finale'].includes(nodeId))
+      .map(({ nodeId, kind, tier, current, label }) => [nodeId, kind, tier, current, label]),
+    [
+      ['gate', 'fight', 'normal', true, 'Suit Opposition (Stage 1 · Fight · Completed · You are here)'],
+      ['market', 'shop', null, false, 'Travel to Wayside Market (Stage 2 · Shop)'],
+      ['high-court', 'fight', 'elite', false, 'High Court (Stage 3 · Elite fight · Locked)'],
+      ['camp', 'rest', null, false, 'Roadside Camp (Stage 4 · Rest · Locked)'],
+      ['finale', 'fight', 'boss', false, 'Ace Sovereign (Stage 7 · Boss fight · Locked)'],
+    ],
+  )
+  assert.deepEqual(linkStates(stage2), { 'gate>market': 'open', 'gate>shrine': 'open' })
+
+  const stage3 = routeMapView(passThrough(route, 'shrine'))
+  assert.deepEqual(
+    stage3.nodes.filter(({ current }) => current).map(({ nodeId, label }) => [nodeId, label]),
+    [['shrine', 'Crossroads Shrine (Stage 2 · Event · Completed · You are here)']],
+  )
+  assert.equal(
+    stage3.nodes.find(({ nodeId }) => nodeId === 'market').label,
+    'Wayside Market (Stage 2 · Shop · Bypassed)',
+  )
+  assert.deepEqual(linkStates(stage3), {
+    'gate>market': 'closed',
+    'gate>shrine': 'travelled',
+    'market>court': 'closed',
+    'market>high-court': 'closed',
+    'shrine>court': 'open',
+    'shrine>high-court': 'open',
+  })
+
+  const stage4 = routeMapView(claimReward(winEncounter(passThrough(route, 'shrine', 'court')), 'mend'))
+  assert.deepEqual(
+    stage4.nodes.filter(({ current }) => current).map(({ nodeId }) => nodeId),
+    ['court'],
+  )
+  assert.deepEqual(linkStates(stage4), {
+    'gate>market': 'closed',
+    'gate>shrine': 'travelled',
+    'market>court': 'closed',
+    'market>high-court': 'closed',
+    'shrine>court': 'travelled',
+    'shrine>high-court': 'closed',
+    'court>bazaar': 'open',
+    'court>vault': 'open',
+    'court>camp': 'open',
+    'high-court>bazaar': 'closed',
+    'high-court>vault': 'closed',
+    'high-court>camp': 'closed',
+  })
+})
 
 test('Campaign route maps list every node and hold a route choice until it saves', async (t) => {
   installFakeDocument(t)
